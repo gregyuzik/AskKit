@@ -14,6 +14,10 @@ nonisolated extension AskChatActions {
     /// What the pick calls them, each once (`AskAction.known(as:)`).
     var names: [String] { offerable.map(\.name).uniqued() }
 
+    /// Whether `id` is what the chat answers itself, for which a request goes on
+    /// to the session (`AskUncoveredAction.answeredInChat(_:guide:)`).
+    func answersInChat(_ id: String) -> Bool { uncovered.contains { $0.id == id && $0.isAnsweredInChat } }
+
     /// What is wrong with it for a chat, in English: each action the chat
     /// leaves out, and each id used twice.
     var mistakes: [String] {

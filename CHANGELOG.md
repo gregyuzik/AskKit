@@ -53,6 +53,11 @@ hand-offs say that they were opened, as before.
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came
   closest. A check that fails leaves the order as it was. A question is read once, as before, and an app that names
   nothing it can't do runs no check.
+- **What is said like an order and the chat answers itself goes to the chat**
+  (`AskUncoveredAction.answeredInChat(_:guide:)`, [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). "Show me everything
+  by Le Guin" was a card for the nearest action, a choice, or told that it can't be done. An app names it once in
+  `uncovered`, for all that its tools find, count, list and suggest, and the request is then answered as a question is.
+  `AskPickReport.Outcome` has a case for it (`answeredInChat`). A chat that names none reads what it did, to the word.
 - **An order for one of many actions is read twice, and where it isn't clear the reader chooses**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
   goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you

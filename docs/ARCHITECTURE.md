@@ -1502,7 +1502,8 @@ of the app's actions in its prompt.
 **The pick then says which order** (`AskPicker`), in a generation like that one. It fills in three fields, in this
 order: `action`, one id of a closed list; `thing`, what it is about in the reader's words; and `second`, another id
 where they asked for two things. The list is the actions' ids with their guides, what the app says readers ask for and
-it can't do (`AskUncoveredAction`), "none", "undo", "undo_all" and, where the app has just asked something, "answer".
+none of them does (`AskUncoveredAction`), "none", "undo", "undo_all" and, where the app has just asked something,
+"answer".
 
 - **An action's line ends with its title**, in brackets after the English guide. That is the one place the model sees
   the words a reader of another language asks for it in.
@@ -1539,6 +1540,17 @@ nothing else, and one id to fill in. What it says is the order: the action, or s
 the answer then says. A question, an undo and an answer to what the app asked aren't checked, and nor is anything in
 an app that names nothing it can't do. A check that throws, is refused or takes over 6 s says nothing against the
 order, which stands: the reader still confirms its card.
+
+**What the chat answers itself goes to it** (`AskUncoveredAction.answeredInChat(_:guide:)`). "Show me everything by Le
+Guin" is an order by its form, so the kind tells it for one, and the pick, which has to choose from the list, takes it
+for what is nearest: a card to sort the library, a choice, or nothing the app can do. An app names it beside what it
+can't do, and no form has a word more than one for that. A pick that says so is enough: the request is the session's
+from there, as a question is. Where the pick has an action and the second reading or the check says so, **the app's own
+lookup decides** (`AskOrderTaker.offer(_:for:or:_:since:)`). An action about something the app has, or about no thing, is
+offered to say yes or no to, and a no is answered by the session. One about something it hasn't got is the session's
+at once. "Pick me something for a rainy evening" is read for an action about "rainy evening", and "write a review of The
+Dispossessed" for one about that book. The check can't tell the two: it has the action and the chat to choose from, and
+chose the action for nearly all of both.
 
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its
@@ -1628,6 +1640,21 @@ The check took what the app can't do and was read as an order from 2 of 18 to no
 refused by the guardrails for one action in every language, and those orders stood. "Undo everything" is often read as
 "undo that" in German and in Japanese, which names one change on the card where they meant all. No other language has
 been measured.
+
+What the chat answers itself was measured with 20 requests said like orders, "Count my books" and "Show me everything by
+Miles Davis", and 20 orders, in each of those languages, once each, without a name for it and with one:
+
+| | Without | With |
+| --- | --- | --- |
+| For the chat, of 60: left to the session | 28 | 56 |
+| A card, a choice, or something asked back | 21 | 3 |
+| Told that it can't be done | 11 | 1 |
+| An order, of 60: the right card, the right one to choose, or asked for the rest | 57 | 56 |
+| Left to the session | 3 | 3 |
+| A card for another action | 0 | 1 |
+
+The second reading had three of the 60 orders for the chat, two of them "write a review of The Dispossessed", and the
+app's lookup kept each as one to say yes to. So it did with "show me my things year by year", which can be for either.
 
 #### Two readings of an order
 

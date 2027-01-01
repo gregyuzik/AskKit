@@ -23,6 +23,10 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         /// An order for something the chat can't do: one the app named
         /// (`AskUncoveredAction.id`), or nil for anything else.
         case uncovered(String?)
+        /// What is said like an order and the chat answers itself, by the id the app
+        /// gave it (`AskUncoveredAction.answeredInChat(_:guide:)`), which went on to
+        /// the session as a question does.
+        case answeredInChat(String)
         /// An order the readings of it don't agree on, where the list is long
         /// enough for two: the names of the actions the reader was given to
         /// choose from, best first.
@@ -81,6 +85,7 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         case .howTo: "question of how to"
         case .order(let id): "order \(id)"
         case .uncovered(let id): "order for what isn't covered\(id.map { " (\($0))" } ?? "")"
+        case .answeredInChat(let id): "what the chat answers (\(id))"
         case .unsure(let ids): "order for one of \(ids.joined(separator: ", "))"
         case .skipped(let why): "skipped, \(why.rawValue)"
         case .failed(let tag): "failed, \(tag)"

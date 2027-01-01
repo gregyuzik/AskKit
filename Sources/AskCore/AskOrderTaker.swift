@@ -25,7 +25,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     let last: AskThreadTail?
 
     /// What the order comes to, or nil where the request is the session's: a
-    /// question, or one that couldn't be read.
+    /// question, what the chat answers itself however it is said, or one that
+    /// couldn't be read.
     nonisolated(nonsending) func run() async throws -> AskOrderStep? {
         let started = setup.clock.now()
         func report(_ outcome: AskPickReport.Outcome) { self.report(outcome, after: setup.clock.now() - started) }
@@ -74,18 +75,22 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             // the long list and not the short ones. Where the kind itself
             // couldn't be told, nothing says that it is an order.
             if let told, !(error is AskFormFiller.Failure),
-               let step = try await readTheOtherWay(prompt, desk, isOrder: told == .wantsItDone, since: started) { return step }
+               let taken = try await readTheOtherWay(prompt, desk, isOrder: told == .wantsItDone, since: started) { return taken.step }
             report(AskPickReport.Outcome(failure: error))
             return nil
         }
-        if told != nil, pick.kind == .order(nil), let step = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return step }
+        if told != nil, pick.kind == .order(nil), let taken = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return taken.step }
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
            try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
         if case .order(let id?) = kind, actions.names.contains(id), !parts.isEmpty {
             return try await readAgain(pick, for: id, prompt, desk, since: started)
         }
-        if case .order(let id?) = kind { kind = .order(try await checked(id, for: prompt)) }
+        if case .order(let id?) = kind {
+            let found = try await checked(id, for: prompt)
+            if found != id, actions.answersInChat(found) { return try await offer(pick, for: id, or: found, desk, since: started) }
+            kind = .order(found)
+        }
         switch (kind, question) {
         case (.answer, let question?):
             guard let offered = question.offered else {
@@ -95,6 +100,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             let step = try await inTime { Taken(step: try await desk.take(request, choosingFrom: offered, in: question)) }.step
             report(step == nil ? .question : .skipped(.choice))
             return step
+        case (.order(let id?), _) where actions.answersInChat(id): return leave(id, since: started)
         case (.order(let id), _):
             let isKnown = id.map { actions.names.contains($0) || AskPickWords.undoIDs.contains($0) } ?? false
             report(id.flatMap { isKnown ? .order($0) : nil } ?? .uncovered(id))
@@ -105,9 +111,33 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         }
     }
 
-    /// What came of a typed answer to a few actions: nil within, where it is
-    /// for none of them and the chat reads it.
+    /// What came of a typed answer to a few actions, or of a second reading
+    /// alone: nil within, where the chat reads it.
     private struct Taken: Sendable { let step: AskOrderStep? }
+
+    /// Leaves the request to the session: it is `id`, which the chat answers
+    /// itself.
+    private func leave(_ id: String, since started: ContinuousClock.Instant) -> AskOrderStep? {
+        report(.answeredInChat(id), after: setup.clock.now() - started)
+        return nil
+    }
+
+    /// What an order comes to that one reading has for `id`, an action, and
+    /// another for `other`, which the chat answers itself: that action to say yes
+    /// or no to where the app has what it is about, and else the session's.
+    ///
+    /// "Show me something for a rainy evening" is a reading for an action about
+    /// "rainy evening", which the app has nothing of. "Write a review of Emma" has
+    /// its book, and given to the chat it would be an order lost. No to the one
+    /// offered is the chat's answer.
+    private nonisolated(nonsending) func offer(
+        _ pick: AskPick, for id: String, or other: String, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
+    ) async throws -> AskOrderStep? {
+        let few = try await inTime {
+            try await desk.few(of: [await desk.candidates(pick, for: id, of: turn.question).filter(\.hasItsThing)], or: nil, for: turn.question)
+        }
+        return few.isEmpty ? leave(other, since: started) : try await choice(of: few, desk, since: started)
+    }
 
     private func report(_ outcome: AskPickReport.Outcome, after took: Duration) {
         setup.log.pick(AskPickReport(outcome: outcome, duration: took))
@@ -125,6 +155,9 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// check has the last word (`AskPickCheck`): one reading that says so alone
     /// is as often wrong as right.
     ///
+    /// **What the second has for the chat to answer gets no card**, and no check,
+    /// which has the two for the action as readily (`offer(_:for:or:_:since:)`).
+    ///
     /// **A name nothing has is asked about too**, where the order can be for
     /// something else (`AskOrderDesk.few(besides:for:or:of:)`).
     private nonisolated(nonsending) func readAgain(
@@ -133,19 +166,25 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     ) async throws -> AskOrderStep? {
         let again = try await promptAgain(pick, for: id, prompt, desk)
         let second = try await second(for: again, isOrder: question == nil, isFirstOfSeveral: pick.isFirstOfSeveral)
+        if case .order(let other?) = second?.kind, actions.answersInChat(other) {
+            return try await offer(pick, for: id, or: other, desk, since: started)
+        }
         let isUncovered = if case .order(let other?) = second?.kind { actions.uncovered.contains { $0.id == other } } else { false }
         let found = second == nil || isUncovered ? try await checked(id, for: prompt) : id
         let took = setup.clock.now() - started
         guard found == id else {
+            guard !actions.answersInChat(found) else { return try await offer(pick, for: id, or: found, desk, since: started) }
             report(.uncovered(found), after: took)
             return try await inTime { try await desk.take(pick, for: found, of: turn.question) }
         }
         switch try await inTime({ await desk.weigh(pick, second, of: turn.question) }) {
         case .agreed(let pick, let id):
             let step = try await inTime { try await desk.take(pick, for: id, of: turn.question) }
-            if case .unfound(pick.thing) = step, let other = try await other(than: [id], for: withoutTheCard(prompt)),
-               let few = try await inTime({ await desk.few(besides: pick, for: id, or: other, of: turn.question) }) {
-                return try await choice(of: few, desk, since: started)
+            if case .unfound(pick.thing) = step, let other = try await other(than: [id], for: withoutTheCard(prompt)) {
+                if case .order(let other?) = other.kind, actions.answersInChat(other) { return leave(other, since: started) }
+                if let few = try await inTime({ await desk.few(besides: pick, for: id, or: other, of: turn.question) }) {
+                    return try await choice(of: few, desk, since: started)
+                }
             }
             report(.order(id), after: took)
             return step
@@ -160,7 +199,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// What an order comes to that the first reading has for nothing the app can
     /// do, or that it couldn't be made of: what the second alone has it for, to
     /// ask about, since one reading isn't sure. Nil where that is nothing the app
-    /// can do either, or where the list is too short for a second.
+    /// can do either, or where the list is too short for a second. What the chat
+    /// answers itself is the session's here too.
     ///
     /// It goes without the last card (`withoutTheCard(_:)`). With no first
     /// reading to hold against it, what the card drew it to would be offered.
@@ -169,12 +209,15 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     ///   near to a question. Otherwise the second reading tells it again.
     private nonisolated(nonsending) func readTheOtherWay(
         _ prompt: String, _ desk: AskOrderDesk, isOrder: Bool, since started: ContinuousClock.Instant
-    ) async throws -> AskOrderStep? {
+    ) async throws -> Taken? {
         let prompt = withoutTheCard(prompt)
-        guard !parts.isEmpty, let pick = try await second(for: prompt, isOrder: isOrder),
-              case .order(let id?) = pick.kind, actions.names.contains(id), try await checked(id, for: prompt) == id else { return nil }
+        guard !parts.isEmpty, let pick = try await second(for: prompt, isOrder: isOrder), case .order(let id?) = pick.kind else { return nil }
+        guard !actions.answersInChat(id) else { return Taken(step: leave(id, since: started)) }
+        let found = try await checked(id, for: prompt)
+        guard !actions.answersInChat(found) else { return Taken(step: try await offer(pick, for: id, or: found, desk, since: started)) }
+        guard found == id, actions.names.contains(id) else { return nil }
         let few = try await inTime { try await desk.few(of: [await desk.candidates(pick, for: id, of: turn.question)], or: nil, for: turn.question) }
-        return few.isEmpty ? nil : try await choice(of: few, desk, since: started)
+        return few.isEmpty ? nil : Taken(step: try await choice(of: few, desk, since: started))
     }
 
     /// Has the reader choose from `few`, what an order can be for.
@@ -238,14 +281,16 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     }
 
     /// What an order the pick read as one for `id` is for, once it has been
-    /// looked at beside what the app can't do (`AskPickCheck`). A check that
+    /// looked at beside what none of its actions does (`AskPickCheck`). A check that
     /// fails says nothing against the order, and it stands.
     private nonisolated(nonsending) func checked(_ id: String, for prompt: String) async throws -> String {
         guard let check = AskPickCheck(of: id, in: actions, locale: setup.locale) else { return id }
         let found = try await tried("an order for \(id) couldn't be checked") {
             try AskForm.chosen(in: try await filler.fill(try check.form(), for: prompt, deadline: turn.deadline))
         }
-        if let found, found != id { setup.log.routing("[pick] an order for \(id) is one for \(found), which can't be done") }
+        if let found, found != id {
+            setup.log.routing("[pick] an order for \(id) is one for \(found), which \(actions.answersInChat(found) ? "the chat answers" : "can't be done")")
+        }
         return found ?? id
     }
 

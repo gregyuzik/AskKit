@@ -174,7 +174,8 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
         /// What it was taken to be an order for: the action, by its id or the
         /// name it has in the pick (`AskAction.known(as:)`), or by its id
         /// something the app said the chat can't do. Nil for an order for
-        /// anything else.
+        /// anything else. With no order, what the app said the chat answers itself
+        /// (`AskUncoveredAction.answeredInChat(_:guide:)`), and nil for a question.
         public var action: String?
         /// The actions, by the same names, that it was taken to be an order for
         /// one of. Nil where the readings of it agree, or there was one.
@@ -240,6 +241,7 @@ nonisolated extension AskTurnRecord.Pick {
         case .question, .howTo: break
         case .order(let id): (isOrder, action) = (true, id)
         case .uncovered(let id): (isOrder, action, cannotBeDone) = (true, id, true)
+        case .answeredInChat(let id): action = id
         case .unsure(let ids): (isOrder, among) = (true, ids)
         case .skipped(let why): unread = "skipped, \(why.rawValue)"
         case .failed(let tag): unread = "failed, \(tag)"
@@ -254,7 +256,7 @@ nonisolated extension AskTurnRecord.Pick {
 
     var what: String {
         if let unread { return unread }
-        guard isOrder else { return "a question" }
+        guard isOrder else { return action.map { "what the chat answers itself, \($0)" } ?? "a question" }
         if let among { return "an order for one of \(among.joined(separator: ", "))" }
         return isUncovered ? "an order for what it can't do\(action.map { ", \($0)" } ?? "")" : "an order, \(action ?? "for nothing it has")"
     }

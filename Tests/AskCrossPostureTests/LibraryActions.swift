@@ -235,11 +235,13 @@ nonisolated extension LibraryActions {
         library.titles.map { AskThing($0.key, $0.value) }.sorted { $0.title < $1.title }
     }
 
-    /// What the chat can do, and what readers ask of it that it can't.
+    /// What the chat can do, what readers ask of it that it can't, and what its
+    /// model answers from the domain's tools.
     var forChat: AskChatActions {
         AskChatActions(all, uncovered: [
             AskUncoveredAction("sell", guide: "sell a book or give it away"),
-            AskUncoveredAction("buy", guide: "buy a new book", line: String(localized: "New books are in the Shop."))
+            AskUncoveredAction("buy", guide: "buy a new book", line: String(localized: "New books are in the Shop.")),
+            .answeredInChat("find", guide: "show, list, count or suggest some of their books, to read here in the chat")
         ])
     }
 }
@@ -400,7 +402,8 @@ nonisolated struct BookEntityQuery: EntityQuery {
         #expect(await need?.things(for: AskThingWords("dune", in: "Lend dune to Ana")) == [AskThing("b1", "Dune")])
         #expect(await need?.things(for: AskThingWords("Ulysses", in: "Lend Ulysses to Emma")) == [])
         #expect(need?.canBeFound == true && actions.lend.needs.last?.question == "Who is it going to?")
-        #expect(actions.forChat.uncovered.map(\.id) == ["sell", "buy"])
+        #expect(actions.forChat.uncovered.map(\.id) == ["sell", "buy", "find"])
+        #expect(actions.forChat.uncovered.map(\.isAnsweredInChat) == [false, false, true])
         #expect(actions.forChat.list.actions.count == 5 && actions.forChat.uncovered.first?.line == nil)
     }
 
