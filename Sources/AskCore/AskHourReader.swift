@@ -816,6 +816,32 @@ nonisolated struct AskHourReader {
         return [AskHourWord.halfHour, .quarterHour].contains { word in count(word, at: one).map { one + $0 } == tokens.count }
     }
 
+    /// The length that is all there is, but for one of the phrases `before` and one
+    /// of those `after`: "for two hours", "zwei Stunden lang".
+    func onlyLength(before: Set<[String]>, after: Set<[String]>) -> Length? {
+        func phrase(_ range: Range<Int>) -> [String] { tokens[range].map { $0.word ?? "" } }
+        for start in tokens.indices where start == 0 || before.contains(phrase(0..<start)) {
+            let one = count(.one, at: start) ?? 0
+            let half = one == 0 ? nil : [AskHourWord.halfHour, .quarterHour].contains { count($0, at: start + one) != nil } ? start + one : nil
+            for first in [start, half].compactMap(\.self) {
+                guard let length = length(at: first, isAfterLasting: start > 0), !length.amounts.isEmpty else { continue }
+                if length.end == tokens.count || after.contains(phrase(length.end..<tokens.count)) { return length }
+            }
+        }
+        return nil
+    }
+
+    /// Whether the text is a time, or the hours between two, from its first word to
+    /// its last: "at 9 pm", "from 10 pm to 7 am".
+    var isHours: Bool {
+        let expressions = expressions()
+        return expressions.count == 1 && expressions[0].start == 0 && expressions[0].end == tokens.count
+    }
+
+    /// Whether the text is one number from its first word to its last. An article
+    /// is none: "a", "une".
+    var isNumber: Bool { number(at: 0).map { $0.end == tokens.count && !$0.isArticle } ?? false }
+
     /// The length at `start`, its smaller units with it: "1 hour 30 minutes".
     private func length(at start: Int, isAfterLasting: Bool = false) -> Length? {
         guard var length = oneUnit(at: start) ?? comingUnit(at: start) ?? unitAlone(at: start, isAfterLasting: isAfterLasting) else { return nil }

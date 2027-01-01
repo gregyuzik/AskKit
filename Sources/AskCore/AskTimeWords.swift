@@ -128,6 +128,36 @@ public nonisolated struct AskTimeWords: Sendable {
     /// half", and not "for an hour and a half".
     func isLength(_ text: String) -> Bool { AskHourReader(lexicon.tokens(text), lexicon: lexicon).isLength }
 
+    // MARK: Answers
+
+    /// The length all of `text` is, said at `now` by someone asked for how long:
+    /// "two hours", "for two hours". Nil with any other word beside it: "in two
+    /// hours" is when, and "about two hours" leaves it open.
+    ///
+    /// Nobody asked how long says a day of the month, or an hour, so "3日" is three
+    /// days here and Dutch's "voor 2 uur" two hours.
+    func onlyLength(in text: String, now: Date) -> Duration? {
+        let words = lexicon.answers
+        return AskHourReader(lexicon.tokens(text), lexicon: lexicon).onlyLength(before: words.beforeLength, after: words.afterLength)
+            .flatMap { duration(of: $0.components, from: now) }
+    }
+
+    /// Whether all of `text` is a day, with the small words one comes with: "on
+    /// Saturday", and not "every Saturday" or "before Saturday".
+    func isDay(_ text: String) -> Bool { AskDayReader(lexicon.tokens(text), lexicon: lexicon).isDay(with: lexicon.answers.besideDay) }
+
+    /// Whether all of `text` is a time, or the hours between two.
+    func isHours(_ text: String) -> Bool { AskHourReader(lexicon.tokens(text), lexicon: lexicon).isHours }
+
+    /// The number all of `text` is, in digits or in words, or nil where it can be
+    /// another or has anything beside it: "4 stars", "-4", "1,500".
+    func onlyNumber(in text: String) -> Double? {
+        let numbers = numbers(in: text)
+        return numbers.count == 1 && AskHourReader(lexicon.tokens(text), lexicon: lexicon).isNumber ? numbers.first : nil
+    }
+
+    // MARK: Dates said at a time
+
     /// The date a day said at `now` is, from its midnight to the next, or a
     /// weekend's from its first day's.
     ///

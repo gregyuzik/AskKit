@@ -24,6 +24,19 @@ nonisolated struct AskEngineTurn<Row: AskRow>: Sendable {
     let continuation: AsyncThrowingStream<AskTurnEvent<Row>, any Error>.Continuation
     /// What the screen said of the question beside its words.
     var notes = AskQuestionNotes()
+    /// What the app had asked for when this was written, where code couldn't read it
+    /// as the answer: whoever answers the turn is held to it.
+    var answering: AskAnswerReader?
+
+    /// `step`, which is what the answer to `question` comes to, with the changes
+    /// that waited for it: they come after this turn now.
+    func goingOn(from question: AskOrderQuestion, to step: AskOrderStep) -> AskOrderStep {
+        guard let further = question.further else { return step }
+        continuation.yield(.furtherChanges(further))
+        guard case .asks(var asks) = step else { return step }
+        asks.further = further
+        return .asks(asks)
+    }
 
     /// The same turn for the first of `changes`, what a request of several asks
     /// for, with the others to come after it.

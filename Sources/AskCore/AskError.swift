@@ -190,6 +190,15 @@ nonisolated public enum AskError: LocalizedError, Equatable, Sendable, Codable {
     /// too, and offers Try Again either way.
     case stopped
 
+    /// Whether no model read the request: none could serve or be reached, or the
+    /// one asked failed or had nothing. Not what a model said of it, as a refusal.
+    var leavesTheRequestUnread: Bool {
+        switch self {
+        case .modelUnavailable, .couldNotAnswer, .privateCloudUnreachable, .quotaReached, .model: true
+        default: false
+        }
+    }
+
     /// Whether another attempt could plausibly succeed, which decides whether
     /// the thread offers **Try Again**.
     ///
