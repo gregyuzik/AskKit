@@ -12,11 +12,11 @@ import Testing
 @Suite(.hangBackstop) struct AskTitledValueTests {
     private typealias Titles = AskTitleReaderTests
 
-    /// How one language's app has a length in the title of a hold, two hours and
-    /// one as they are typed there, and what is near to it.
+    /// How one language's app has a length in the title of a hold, lengths as they
+    /// are typed there, two hours and some by their minutes, and what is near to it.
     nonisolated struct Wording: Sendable, CustomTestStringConvertible {
         let locale: String, title: String, other: String
-        let keep: String, twoHours: [String], anHour: String
+        let keep: String, twoHours: [String], others: [String: Int]
         let not: String, or: String
         var testDescription: String { locale }
 
@@ -30,127 +30,152 @@ import Testing
     nonisolated private static let wordings: [Wording] = [
         .init(
             locale: "en", title: "Dune", other: "The Peregrine",
-            keep: "Put %1$@ on hold for %2$@", twoHours: ["2 hours", "two hours", "2h"], anHour: "an hour",
+            keep: "Put %1$@ on hold for %2$@", twoHours: ["2 hours", "two hours", "2h"],
+            others: ["an hour": 60, "half an hour": 30, "an hour and a half": 90, "a week": 10080],
             not: "Don’t put %1$@ on hold for %2$@", or: "or"
         ),
         .init(
             locale: "ar", title: "موسم الهجرة", other: "الأيام",
-            keep: "احجز %1$@ لمدة %2$@", twoHours: ["ساعتين"], anHour: "ساعة",
+            keep: "احجز %1$@ لمدة %2$@", twoHours: ["ساعتين"],
+            others: ["ساعة": 60, "نصف ساعة": 30, "ساعة ونصف": 90, "أسبوع": 10080, "يومين": 2880],
             not: "لا تحجز %1$@ لمدة %2$@", or: "أو"
         ),
         .init(
             locale: "cs", title: "Saturnin", other: "Kytice",
-            keep: "Dej %1$@ na %2$@ stranou", twoHours: ["2 hodiny", "dvě hodiny"], anHour: "hodinu",
+            keep: "Dej %1$@ na %2$@ stranou", twoHours: ["2 hodiny", "dvě hodiny"],
+            others: ["hodinu": 60, "půl hodiny": 30, "hodinu a půl": 90, "týden": 10080, "jeden den": 1440],
             not: "Nedávej %1$@ na %2$@ stranou", or: "nebo"
         ),
         .init(
             locale: "da", title: "Pelle Erobreren", other: "Babettes gæstebud",
-            keep: "Læg %1$@ til side i %2$@", twoHours: ["2 timer", "to timer"], anHour: "en time",
+            keep: "Læg %1$@ til side i %2$@", twoHours: ["2 timer", "to timer"],
+            others: ["en time": 60, "en halv time": 30, "halvanden time": 90, "en uge": 10080],
             not: "Læg ikke %1$@ til side i %2$@", or: "eller"
         ),
         .init(
             locale: "de", title: "Der Prozeß", other: "Der Zauberberg",
-            keep: "%1$@ für %2$@ zurücklegen", twoHours: ["2 Stunden", "zwei Stunden"], anHour: "eine Stunde",
+            keep: "%1$@ für %2$@ zurücklegen", twoHours: ["2 Stunden", "zwei Stunden"],
+            others: ["eine Stunde": 60, "eine halbe Stunde": 30, "anderthalb Stunden": 90, "einen Tag": 1440],
             not: "%1$@ nicht für %2$@ zurücklegen", or: "oder"
         ),
         .init(
             locale: "es", title: "Don Quijote", other: "La colmena",
-            keep: "Aparta durante %2$@ %1$@", twoHours: ["2 horas", "dos horas"], anHour: "una hora",
+            keep: "Aparta durante %2$@ %1$@", twoHours: ["2 horas", "dos horas"],
+            others: ["una hora": 60, "media hora": 30, "una hora y media": 90, "un día": 1440],
             not: "No apartes durante %2$@ %1$@", or: "o"
         ),
         .init(
             locale: "es-MX", title: "Pedro Páramo", other: "Aura",
-            keep: "Aparta %1$@ por %2$@", twoHours: ["2 horas", "dos horas"], anHour: "una hora",
+            keep: "Aparta %1$@ por %2$@", twoHours: ["2 horas", "dos horas"],
+            others: ["una hora": 60, "media hora": 30, "hora y media": 90, "una semana": 10080],
             not: "No apartes %1$@ por %2$@", or: "o"
         ),
         .init(
             locale: "fr", title: "L’Étranger", other: "La Peste",
-            keep: "Mets %1$@ pendant %2$@ de côté", twoHours: ["2 heures", "deux heures"], anHour: "une heure",
+            keep: "Mets %1$@ pendant %2$@ de côté", twoHours: ["2 heures", "deux heures"],
+            others: ["une heure": 60, "une demi-heure": 30, "une heure et demie": 90, "une journée": 1440],
             not: "Ne mets pas %1$@ pendant %2$@ de côté", or: "ou"
         ),
         .init(
             locale: "he", title: "חולית", other: "אמה",
-            keep: "שמור את %1$@ למשך %2$@", twoHours: ["שעתיים", "2 שעות"], anHour: "שעה",
+            keep: "שמור את %1$@ למשך %2$@", twoHours: ["שעתיים", "2 שעות"],
+            others: ["שעה": 60, "חצי שעה": 30, "שעה וחצי": 90, "יומיים": 2880],
             not: "אל תשמור את %1$@ למשך %2$@", or: "או"
         ),
         .init(
             locale: "id", title: "Laskar Pelangi", other: "Bumi Manusia",
-            keep: "Simpan %1$@ selama %2$@ dulu", twoHours: ["2 jam", "dua jam"], anHour: "satu jam",
+            keep: "Simpan %1$@ selama %2$@ dulu", twoHours: ["2 jam", "dua jam"],
+            others: ["satu jam": 60, "setengah jam": 30, "satu setengah jam": 90, "seminggu": 10080],
             not: "Jangan simpan %1$@ selama %2$@ dulu", or: "atau"
         ),
         .init(
             locale: "it", title: "Il gattopardo", other: "Se questo è un uomo",
-            keep: "Metti %1$@ per %2$@ da parte", twoHours: ["2 ore", "due ore"], anHour: "un’ora",
+            keep: "Metti %1$@ per %2$@ da parte", twoHours: ["2 ore", "due ore"],
+            others: ["un’ora": 60, "mezz’ora": 30, "un’ora e mezza": 90, "un giorno": 1440],
             not: "Non mettere %1$@ per %2$@ da parte", or: "o"
         ),
         .init(
             locale: "ja", title: "こころ", other: "砂の女",
-            keep: "「%1$@」を%2$@取り置きして", twoHours: ["2時間", "２時間", "二時間"], anHour: "1時間",
+            keep: "「%1$@」を%2$@取り置きして", twoHours: ["2時間", "２時間", "二時間"],
+            others: ["1時間": 60, "30分": 30, "1時間半": 90, "1週間": 10080],
             not: "「%1$@」を%2$@取り置きしないで", or: "か"
         ),
         .init(
             locale: "ko", title: "토지", other: "소년이 온다",
-            keep: "%1$@을(를) %2$@ 동안 보관해 줘", twoHours: ["2시간", "두 시간"], anHour: "한 시간",
+            keep: "%1$@을(를) %2$@ 동안 보관해 줘", twoHours: ["2시간", "두 시간"],
+            others: ["한 시간": 60, "30분": 30, "1시간 반": 90, "일주일": 10080, "하루": 1440],
             not: "%1$@을(를) %2$@ 동안 보관하지 마", or: "또는"
         ),
         .init(
             locale: "nb", title: "Sult", other: "Victoria",
-            keep: "Legg %1$@ til side i %2$@", twoHours: ["2 timer", "to timer"], anHour: "en time",
+            keep: "Legg %1$@ til side i %2$@", twoHours: ["2 timer", "to timer"],
+            others: ["en time": 60, "en halvtime": 30, "halvannen time": 90, "et døgn": 1440],
             not: "Ikke legg %1$@ til side i %2$@", or: "eller"
         ),
         .init(
             locale: "nl", title: "Max Havelaar", other: "De avonden",
-            keep: "%1$@ %2$@ opzijleggen", twoHours: ["2 uur", "twee uur"], anHour: "een uur",
+            keep: "%1$@ %2$@ opzijleggen", twoHours: ["2 uur", "twee uur"],
+            others: ["een uur": 60, "een half uur": 30, "anderhalf uur": 90, "een week": 10080],
             not: "%1$@ niet %2$@ opzijleggen", or: "of"
         ),
         .init(
             locale: "pl", title: "Lalka", other: "Potop",
-            keep: "Odłóż „%1$@” na %2$@ na bok", twoHours: ["2 godziny", "dwie godziny"], anHour: "godzinę",
+            keep: "Odłóż „%1$@” na %2$@ na bok", twoHours: ["2 godziny", "dwie godziny"],
+            others: ["godzinę": 60, "pół godziny": 30, "półtorej godziny": 90, "jeden dzień": 1440],
             not: "Nie odkładaj „%1$@” na %2$@ na bok", or: "lub"
         ),
         .init(
             locale: "pt-BR", title: "Dom Casmurro", other: "Vidas Secas",
-            keep: "Reserve por %2$@ %1$@", twoHours: ["2 horas", "duas horas"], anHour: "uma hora",
+            keep: "Reserve por %2$@ %1$@", twoHours: ["2 horas", "duas horas"],
+            others: ["uma hora": 60, "meia hora": 30, "uma hora e meia": 90, "um dia": 1440],
             not: "Não reserve por %2$@ %1$@", or: "ou"
         ),
         .init(
             locale: "ru", title: "Идиот", other: "Мёртвые души",
-            keep: "Отложи «%1$@» на %2$@", twoHours: ["2 часа", "два часа"], anHour: "час",
+            keep: "Отложи «%1$@» на %2$@", twoHours: ["2 часа", "два часа"],
+            others: ["час": 60, "полчаса": 30, "полтора часа": 90, "неделю": 10080, "один день": 1440],
             not: "Не откладывай «%1$@» на %2$@", or: "или"
         ),
         .init(
             locale: "sv", title: "Röde Orm", other: "Gösta Berlings saga",
-            keep: "Lägg undan %1$@ i %2$@", twoHours: ["2 timmar", "två timmar"], anHour: "en timme",
+            keep: "Lägg undan %1$@ i %2$@", twoHours: ["2 timmar", "två timmar"],
+            others: ["en timme": 60, "en halvtimme": 30, "en och en halv timme": 90, "ett dygn": 1440],
             not: "Lägg inte undan %1$@ i %2$@", or: "eller"
         ),
         .init(
             locale: "th", title: "สี่แผ่นดิน", other: "คำพิพากษา",
-            keep: "เก็บ %1$@ ไว้ %2$@ ก่อน", twoHours: ["2 ชั่วโมง", "สองชั่วโมง"], anHour: "หนึ่งชั่วโมง",
+            keep: "เก็บ %1$@ ไว้ %2$@ ก่อน", twoHours: ["2 ชั่วโมง", "สองชั่วโมง"],
+            others: ["หนึ่งชั่วโมง": 60, "ครึ่งชั่วโมง": 30, "ชั่วโมงครึ่ง": 90, "หนึ่งวัน": 1440],
             not: "อย่าเก็บ %1$@ ไว้ %2$@ ก่อน", or: "หรือ"
         ),
         .init(
             locale: "tr", title: "İnce Memed", other: "Kürk Mantolu Madonna",
-            keep: "%1$@'i %2$@ ayır", twoHours: ["2 saat", "iki saat"], anHour: "bir saat",
+            keep: "%1$@'i %2$@ ayır", twoHours: ["2 saat", "iki saat"],
+            others: ["bir saat": 60, "yarım saat": 30, "bir buçuk saat": 90, "bir hafta": 10080],
             not: "%1$@'i %2$@ ayırma", or: "veya"
         ),
         .init(
             locale: "uk", title: "Тигролови", other: "Енеїда",
-            keep: "Відклади «%1$@» на %2$@", twoHours: ["2 години", "дві години"], anHour: "годину",
+            keep: "Відклади «%1$@» на %2$@", twoHours: ["2 години", "дві години"],
+            others: ["годину": 60, "пів години": 30, "півтори години": 90, "один день": 1440],
             not: "Не відкладай «%1$@» на %2$@", or: "або"
         ),
         .init(
             locale: "vi", title: "Số đỏ", other: "Tắt đèn",
-            keep: "Giữ %1$@ trong %2$@ nhé", twoHours: ["2 giờ", "hai giờ", "2 tiếng"], anHour: "một giờ",
+            keep: "Giữ %1$@ trong %2$@ nhé", twoHours: ["2 giờ", "hai giờ", "2 tiếng"],
+            others: ["một giờ": 60, "nửa tiếng": 30, "một tiếng rưỡi": 90, "một tuần": 10080],
             not: "Đừng giữ %1$@ trong %2$@ nhé", or: "hoặc"
         ),
         .init(
             locale: "zh-Hans", title: "三体", other: "活着",
-            keep: "把《%1$@》保留%2$@", twoHours: ["2小时", "两小时", "两个小时", "2 小时"], anHour: "一小时",
+            keep: "把《%1$@》保留%2$@", twoHours: ["2小时", "两小时", "两个小时", "2 小时"],
+            others: ["一小时": 60, "30分钟": 30, "一个半小时": 90, "三十分钟": 30],
             not: "不要把《%1$@》保留%2$@", or: "或"
         ),
         .init(
             locale: "zh-Hant", title: "三體", other: "活著",
-            keep: "把《%1$@》保留%2$@", twoHours: ["2小時", "兩小時", "兩個小時", "2 小時"], anHour: "一小時",
+            keep: "把《%1$@》保留%2$@", twoHours: ["2小時", "兩小時", "兩個小時", "2 小時"],
+            others: ["一小時": 60, "30 分鐘": 30, "一個半小時": 90, "一週": 10080],
             not: "不要把《%1$@》保留%2$@", or: "或"
         )
     ]
@@ -169,13 +194,12 @@ import Testing
     /// writes it.
     @Test(arguments: wordings) func aLengthIsReadWhereTheLanguageHasIt(_ wording: Wording) async {
         let list = Self.list(wording), locale = wording.locale
-        for (length, seconds) in wording.twoHours.map({ ($0, 7_200) }) + [
-            (wording.anHour, 3_600), (Titles.shown(.seconds(7_200), locale), 7_200), (Titles.shown(.seconds(3 * 86_400), locale), 259_200)
-        ] {
+        let shown = [30, 120, 3 * 1_440, 7 * 1_440].map { (Titles.shown(.seconds($0 * 60), locale), $0) }
+        for (length, minutes) in wording.twoHours.map({ ($0, 120) }) + wording.others.map({ ($0.key, $0.value) }) + shown {
             for (index, name) in [wording.title, wording.other].enumerated() {
                 let written = wording.says(length, of: name)
-                for request in [written, written.lowercased() + ".", written.uppercased()] {
-                    #expect(await Titles.card(request, in: list, locale: locale) == "hold b\(index) for=\(seconds)", "“\(request)”")
+                for request in length == wording.twoHours[0] ? [written, written.lowercased() + ".", written.uppercased()] : [written] {
+                    #expect(await Titles.card(request, in: list, locale: locale) == "hold b\(index) for=\(minutes * 60)", "“\(request)”")
                 }
             }
         }
@@ -194,6 +218,24 @@ import Testing
         ]
         for request in near {
             #expect(await Titles.card(request, in: list, locale: wording.locale) == nil, "“\(request)”")
+        }
+    }
+
+    /// Words that are near to a length in its place, and another or none.
+    @Test(arguments: [
+        "about 2 hours", "at least 2 hours", "more than 2 hours", "less than an hour", "up to 2 hours", "another 2 hours", "the last 2 hours", "every 2 hours",
+        "every hour", "2-3 hours", "2 to 3 hours", "two or three hours", "2 hours and 3 days", "2 hours 3 days", "2 hours ago", "2 hours from now", "not 2 hours", "2 more hours",
+        "2 hours or so", "2 hours max", "1 2 hours", "one 2 hours", "2 hours an hour", "2 half hours", "minus 2 hours", "−2 hours", "0 hours", "2 happy hours", "2.5.1 hours",
+        "hours", "hour", "2", "2 h 2", "2 pm", "until 2", "ever", "good", "a while", "2 hours, please", "2 hours — please", "2 hours (really)", "2 hours?", "24 Hours Aside 2 hours", "#2 hours", "2% hours", "a", "half", "half a dozen hours", "an hour and", "and an hour", "2 hours; 3 hours"
+    ])
+    func whatIsNoLengthIsTheModels(words: String) async {
+        let all = Titles.things(["Dune", "24 Hours"])
+        let list = AskActionList {
+            Titles.action("hold", needs: .all(Titles.book(all), Titles.days)) { "Hold \(Titles.title($0.0, all))" }.titled { "Keep \($0) for \($1) aside" }
+            Titles.action("rest", needs: .all(Titles.book(all), Titles.days)) { _ in nil }.titled { "Rest \($0) for \($1)" }
+        }
+        for request in ["Keep Dune for \(words) aside", "Rest Dune for \(words)", "Rest 24 Hours for \(words)"] {
+            #expect(await Titles.card(request, in: list) == nil, "“\(request)”")
         }
     }
 

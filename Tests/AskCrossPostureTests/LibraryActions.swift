@@ -306,8 +306,10 @@ nonisolated extension LibraryActions {
         AskChatActions(
             AskActionList {
                 lend.titled { String(localized: "Lend \($0)") }
-                hold.titled { String(localized: "Put \($0) on hold") }
-                sortByAuthor
+                hold
+                    .titled { String(localized: "Put \($0) on hold") }
+                    .titled { String(localized: "Put \($0) on hold for \($1)") }
+                sortByAuthor.titled(on: String(localized: "Sort by author"), off: String(localized: "Sort by title"))
                 statistics
             },
             readsTitles: true
@@ -451,8 +453,8 @@ nonisolated struct BookEntityQuery: EntityQuery {
 
     /// A form starts from what the book and the field say together, and from the
     /// night where no hours are set.
-    @Test func aFormStartsFromTwoChoicesOrASuggestion() async {
-        let library = Library(), actions = LibraryActions(library: library)
+    @Test func aFormStartsFromTwoChoicesOrASuggestion() async throws {
+        let library = Library(), actions = LibraryActions(library: library), anHour = try #require(AskHours("00:00-01:00"))
         let list = AskActionList { actions.detail; actions.quietHours; actions.countLoans }
         let shelf = AskActionRequest(action: "detail", values: ["book": .text("b1"), "field": .text("shelf")])
         #expect(await list.valuesNow(for: shelf) == ["text": .text("By the door")])
@@ -463,9 +465,7 @@ nonisolated struct BookEntityQuery: EntityQuery {
         let problems = await list.problems(
             with: [
                 AskActionSample(actions.detail.request("b1", .shelf, "In the hall")) { @MainActor in library.setDetail(.shelf, of: "b1", to: nil) },
-                AskActionSample(actions.quietHours.request(AskHours(from: AskClockTime(minutes: 0), until: AskClockTime(minutes: 60)))) { @MainActor in
-                    library.setQuietHours(nil)
-                },
+                AskActionSample(actions.quietHours.request(anHour)) { @MainActor in library.setQuietHours(nil) },
                 AskActionSample(changingNothing: actions.countLoans.request())
             ],
             reading: { [AnyHashable(library.details), AnyHashable(library.quietHours), AnyHashable(library.borrowers)] }

@@ -133,6 +133,7 @@ nonisolated struct DemoLibraryActions: Sendable {
         )
         .startingFrom { @MainActor id in choices.values.ratings[id] }
         .titled { "Rate \($0)" }
+        .titled { "Rate \($0) \($1) stars" }
     }
 
     var note: AskAction<(String, String), DemoThingChange<String>> {
@@ -303,6 +304,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             get: { @MainActor in choices.values.dailyPick }, set: { @MainActor in choices.set(\.dailyPick, to: $0) },
             line: { $0 ? "A pick comes every day." : "No more daily picks." }
         )
+        .titled(on: "Turn on the daily pick", off: "Turn off the daily pick")
     }
 
     var pickTime: AskAction<AskClockTime, AskRewrite<AskClockTime>> {

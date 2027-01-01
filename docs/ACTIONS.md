@@ -647,8 +647,10 @@ nonisolated extension LibraryActions {
         AskChatActions(
             AskActionList {
                 lend.titled { String(localized: "Lend \($0)") }
-                hold.titled { String(localized: "Put \($0) on hold") }
-                sortByAuthor
+                hold
+                    .titled { String(localized: "Put \($0) on hold") }
+                    .titled { String(localized: "Put \($0) on hold for \($1)") }
+                sortByAuthor.titled(on: String(localized: "Sort by author"), off: String(localized: "Sort by title"))
                 statistics
             },
             readsTitles: true
@@ -661,24 +663,44 @@ A request is held against what you have written:
 
 | What it is held against | For | Example |
 |---|---|---|
-| The card's title, `summary:` | every value it can have: on and off, each choice, and the numbers, days, times and lengths in the request | "Sort by Author", "Keep Dune for 2 weeks" |
-| `titled(_:)` | an action about a thing | "Lend Dune" |
+| The card's title, `summary:` | every value it can have: on and off, each choice, and the numbers, days, times and lengths in the request | "Keep Dune for 2 weeks" |
+| `titled { … $0 … }` | an action about a thing | "Lend Dune" |
+| `titled { … $0 … $1 … }` | the same with one value in it: a length, a day, a time, the hours, a number or a choice | "Put Dune on hold for 2 weeks" |
+| `titled { … $0 … }` on an action about no thing | its one value, of the same kinds | "No alerts from 10 pm to 7 am", "Switch to Dark mode" |
+| `titled(on:off:)`, on an action or an `AskSetting` | a switch, turned on and turned off | "Turn on quiet hours" |
 | `title` | an action that needs nothing | "Show Statistics" |
 | The Undo button's words, AskKit's own | the last change still standing | "Undo" |
 
 - **Write one line, `titled(_:)`, and only where `summary:` isn't what people type**: it says more than the thing ("Lend
   Dune to Ana"), says it in other words ("Mark Dune as lent"), or isn't there. "Pack Dune" needs nothing.
+- **Write one more where the action takes a value the card's title doesn't say**, such as how long a hold is for. `$1` is
+  where the value goes, and the catalog's text has it where each language does: "%1$@ für %2$@ zurücklegen",
+  "%1$@を%2$@取り置きして". The reader types the value as they like there, "zwei Stunden" or "2 Stunden". An action with two
+  such values can't have one, and says so among the list's `mistakes`. Tell your translators that it is an order people
+  type and nobody is shown, short, with the name and the value as they stand.
+- **A choice is there by its own title**, whatever the case: "Switch to \($0) mode" is "Switch to dark mode" for one called
+  "Dark". Where a language gives it another ending in the sentence, write each sentence out in `summary:`.
+- **A switch has two**, since "Turn on" and "Turn off" aren't one sentence with a word in it in every language. A setting
+  has them where you list it, and its card is called by its name as before:
+
+  ```text
+  AskSetting(id: "quietHours", title: String(localized: "Quiet Hours"), isOn: { … }, set: { … })
+      .titled(on: String(localized: "Turn on quiet hours"), off: String(localized: "Turn off quiet hours"))
+  ```
 - **All of the request has to be the title.** Case, accents, the width of letters, quotes and a full stop at the end
   don't count. One word more, a second name or a "not", and the model reads it as before. So does anything with a
   question mark at its end, "Lend Dune?" and a book called "Who Goes There?" alike.
 - **One action and one thing.** Two books called Dune, or two actions with one title, and it goes the usual way.
-- **A value left over at the end is read**, by the code that reads it from any order, where it stands alone or after the
-  words your own button or title has before it: "Keep Dune 2 weeks", and "for 2 weeks" where the button says "Keep for 2
-  weeks". What the action still needs is asked for, as ever: "Lend Dune" asks who to. Something it can do without is
+- **A value left over at the end is read with no line of yours**, by the code that reads it from any order, where it stands
+  alone or after the words your own button or title has before it: "Keep Dune 2 weeks", and "for 2 weeks" where the button
+  says "Keep for 2 weeks". What the action still needs is asked for, as ever: "Lend Dune" asks who to. Something it can do without is
   read there only if it is a length, so "Lend Dune tomorrow" is the model's.
 - **Your checks run as ever**, and a refusal is said as ever. It is a card, and nothing is done until they tap it.
 - **It is matched in the language your app is running in**, the one your titles are in, and no other. Where a language
-  changes the name itself, as Turkish and Polish do, a request with the name changed goes to the model.
+  changes the name itself, as Polish and Czech do, a request with the name changed goes to the model. Turkish sets the
+  ending apart: write the one in your text as "%@'i", and "Dune'u" and "Emma'yı" are read for it too.
+- **Titles come first**, before `deterministicAnswer(for:)` too, so your own answer has no need to tell one from a question.
+  Only a title with something still to ask for comes after it.
 - **Your lookups run for every request** with no question mark, each kind of thing once, before anything else does. One
   that isn't back within a second is let go of, and the request goes the usual way. Leave `readsTitles` out where a
   lookup waits for a network.

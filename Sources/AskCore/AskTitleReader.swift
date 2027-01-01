@@ -337,19 +337,25 @@ nonisolated struct AskTitleReader: Sendable {
     /// `value`, or nil where it doesn't say that alone.
     ///
     /// Those are the fewest that say it: what can go and leave the value is
-    /// beside it, as "for" and "please" are. Where a reader `isTyped` more onto
-    /// them than a number or a word has, as in "-5", it is no value.
+    /// beside it, as "for" and "please" are. A length has the words with them
+    /// that are of it, though it is said without, as the first of "eine halbe
+    /// Stunde" and the last of "30分钟". Where a reader `isTyped` more onto them
+    /// than a number or a word has, as in "-5", it is no value.
     private func frame(of value: AskActionValue, for need: AskAnyNeed, in text: String, isTyped: Bool = false) -> String? {
-        let cuts = Self.cuts(in: text)
+        let cuts = Self.cuts(in: text), starts = cuts.filter(\.isStart).map(\.index), ends = cuts.filter { !$0.isStart }.map(\.index)
         func says(_ range: Range<String.Index>) -> Bool { self.value(of: need, in: String(text[range])) == value }
-        guard says(text.startIndex..<text.endIndex),
-              let start = cuts.last(where: { $0.isStart && says($0.index..<text.endIndex) })?.index,
-              let end = cuts.first(where: { !$0.isStart && $0.index > start && says(start..<$0.index) })?.index else { return nil }
-        if isTyped {
-            guard let first = text[start..<end].first, first.isLetter || first.isNumber,
-                  text[start..<end].allSatisfy({ $0.isLetter || $0.isNumber || $0.isWhitespace || Self.joints.contains($0) }) else { return nil }
+        guard says(text.startIndex..<text.endIndex), let start = starts.last(where: { says($0..<text.endIndex) }),
+              let end = ends.first(where: { $0 > start && says(start..<$0) }) else { return nil }
+        var words = start..<end
+        if need.isLength {
+            let around = starts.filter { $0 <= start }.suffix(4).flatMap { start in ends.filter { $0 >= end }.prefix(4).reversed().map { start..<$0 } }
+            words = around.first { says($0) && values.words.isLength(String(text[$0])) } ?? words
         }
-        return AskPlainTitle.of(text[..<start] + Self.place + text[end...])
+        if isTyped {
+            guard let first = text[words].first, first.isLetter || first.isNumber,
+                  text[words].allSatisfy({ $0.isLetter || $0.isNumber || $0.isWhitespace || Self.joints.contains($0) }) else { return nil }
+        }
+        return AskPlainTitle.of(text[..<words.lowerBound] + Self.place + text[words.upperBound...])
     }
 
     /// What can stand in a length, a day or a number, beside letters and digits.
