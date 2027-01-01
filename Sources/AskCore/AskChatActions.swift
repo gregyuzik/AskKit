@@ -254,7 +254,8 @@ nonisolated extension AskThingWords {
     /// The things among `things` these words can mean, by title: those named
     /// so, whatever their case and accents, or else those whose title holds
     /// every one of the words ("ring lord"), or else those whose title the
-    /// words hold ("the Hobbit book").
+    /// words hold ("the Hobbit book"). A number is one word, and the same number only:
+    /// "Air Max 97" is no Air Max 9.
     ///
     ///     .thing("book").found { @MainActor words in
     ///         words.matches(among: library.books.map { AskThing($0.id, $0.title) })
