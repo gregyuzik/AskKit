@@ -142,17 +142,19 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
     /// What an order comes to that one reading has for `id`, an action, and
     /// another for `other`, which the chat answers itself: that action to say yes
-    /// or no to where the app has what it is about, and else the session's.
+    /// or no to where the app has what it is about and it can be done now, and
+    /// else the session's.
     ///
     /// "Show me something for a rainy evening" is a reading for an action about
     /// "rainy evening", which the app has nothing of. "Write a review of Emma" has
     /// its book, and given to the chat it would be an order lost. No to the one
-    /// offered is the chat's answer.
+    /// offered is the chat's answer. "Show me who has Emma", read for lending a
+    /// book that is lent, is no order that could be lost.
     private nonisolated(nonsending) func offer(
         _ pick: AskPick, for id: String, or other: String, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep? {
         let few = try await inTime {
-            try await desk.few(of: [await desk.candidates(pick, for: id, of: turn.question).filter(\.hasItsThing)], or: nil, for: turn.question)
+            try await desk.few(of: [await desk.candidates(pick, for: id, of: turn.question).filter { $0.hasItsThing && $0.refusal == nil }], or: nil, for: turn.question)
         }
         return few.isEmpty ? leave(other, since: started) : try await choice(of: few, desk, since: started)
     }

@@ -392,7 +392,8 @@ What the chat needs of an action:
   that name, and a request read as it goes on to the chat's model as a question does. One line does for all that the
   model finds, counts, lists and suggests. End its guide with "to read here in the chat" where an action of yours opens
   a screen, since "show" can be for either. Where one reading has a request for that and another for an action, the chat
-  offers the action to say yes or no to if it has the thing named, "Write a review: Dune", and answers if it hasn't.
+  offers the action to say yes or no to if it has the thing named and can do it now, "Write a review: Dune", and answers
+  if not.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.

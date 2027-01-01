@@ -1553,12 +1553,12 @@ order, which stands: the reader still confirms its card.
 Guin" is an order by its form, so the kind tells it for one, and the pick, which has to choose from the list, takes it
 for what is nearest: a card to sort the library, a choice, or nothing the app can do. An app names it beside what it
 can't do, and no form has a word more than one for that. A pick that says so is enough: the request is the session's
-from there, as a question is. Where the pick has an action and the second reading or the check says so, **the app's own
-lookup decides** (`AskOrderTaker.offer(_:for:or:_:since:)`). An action about something the app has, or about no thing, is
-offered to say yes or no to, and a no is answered by the session. One about something it hasn't got is the session's
-at once. "Pick me something for a rainy evening" is read for an action about "rainy evening", and "write a review of The
-Dispossessed" for one about that book. The check can't tell the two: it has the action and the chat to choose from, and
-chose the action for nearly all of both.
+from there, as a question is. Where the pick has an action and the second reading or the check says so, **the app's
+own lookup decides** (`AskOrderTaker.offer(_:for:or:_:since:)`). An action about something the app has, or about no
+thing, is offered to say yes or no to, and a no is answered by the session. One about something it hasn't got, or that
+can't be done now, is the session's at once. "Pick me something for a rainy evening" is read for an action about
+"rainy evening", and "write a review of The Dispossessed" for one about that book. The check can't tell the two: it
+has the action and the chat to choose from, and chose the action for nearly all of both.
 
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its

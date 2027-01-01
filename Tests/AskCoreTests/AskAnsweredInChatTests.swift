@@ -32,7 +32,7 @@ extension AskEngineTests {
     }
 
     /// The pick, and where that has it for an action about something the app
-    /// hasn't got, the check, the second reading or the third. Where the first came
+    /// hasn't got, or that it refuses now, the check, the second reading or the third. Where the first came
     /// to nothing or couldn't be made, the second and its check. No form is filled
     /// in after the one that says it.
     @Test(arguments: [
@@ -45,6 +45,8 @@ extension AskEngineTests {
         FoundReading(testDescription: "the second alone", forms: [anOrder, picked("none"), part(1), again("find")]),
         FoundReading(testDescription: "the check of the second alone", forms: [anOrder, picked("none"), part(1), again("lend", "Le Guin"), checked("find")]),
         FoundReading(testDescription: "the second, with no first", forms: [anOrder, .failure(URLError(.badServerResponse)), part(1), again("find")]),
+        FoundReading(testDescription: "the second, of what can't be done now", forms: [anOrder, picked("lend", "Emma"), part(1), again("find", "Emma")]),
+        FoundReading(testDescription: "the check, of what can't be done now", forms: [anOrder, picked("lend", "Emma"), checked("find")], isLong: false),
         FoundReading(testDescription: "the third", forms: [anOrder, picked("lend", "Le Guin"), part(1), again("lend", "Le Guin"), again("find", "Le Guin")])
     ])
     func oneReadingThatTheChatAnswersIsEnough(reading: FoundReading) async throws {
