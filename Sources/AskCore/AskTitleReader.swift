@@ -101,10 +101,7 @@ nonisolated struct AskTitleReader: Sendable {
                 if found.count > 1 { return nil }
                 continue
             }
-            let kind = switch need.kind {
-            case .thing(let kind), .things(let kind, _): kind
-            default: ""
-            }
+            let kind = need.thingKind
             var things = named[kind] ?? []
             if named[kind] == nil || things.isEmpty && fits(action) { things = await need.things(for: AskThingWords("", in: request)) }
             named[kind] = things

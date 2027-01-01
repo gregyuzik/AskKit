@@ -154,6 +154,52 @@ extension AskEngineTests {
         #expect(further(recording) == [AskFurtherChanges(next: ["The Hobbit is back"])])
     }
 
+    /// A thing the order has no place for is another change, though the action
+    /// takes several, or needs none at all.
+    @Test(arguments: [
+        ("Emma is back, and delete The Hobbit.", picked("delete", "The Hobbit"), ["Emma is back", "delete The Hobbit"]),
+        ("Emma is back, and clear the history.", picked("clear"), ["Emma is back", "clear the history"])
+    ])
+    func aThingThatIsLeftOutIsAnotherChange(request: String, pick: Result<String, any Error>, written: [String]) async throws {
+        let (engine, _, _) = makeSeveral([anOrder, pick, changes(written[0], written[1]), picked("return", "Emma", kind: "order")])
+        let recording = await record(engine.ask(request))
+        #expect(self.request(on: recording)?.values == ["book": .text("emma")])
+        #expect(further(recording) == [AskFurtherChanges(next: [written[1]])])
+    }
+
+    /// A name that is one of the app's too is the value it was said for, where the
+    /// action takes a text.
+    @Test func aNameTheActionTakesIsNotAnotherChange() async throws {
+        var domain = FakeDomain()
+        let people = [AskThing("sam", "Sam")]
+        domain.chatActions = AskChatActions(AskActionList {
+            BookActions().actions.list.actions
+            AskAction(
+                id: "show", title: "Show Borrower", systemImage: "person", needs: AskNeed<String>.thing("person").found { _ in people }, opens: .page
+            )
+        }, readsSeveral: true)
+        let (engine, seam, _) = makeEngine(domain: domain, states: [.serving(.onDevice)], warmsBetweenTurns: false)
+        let session = seam.session(for: .onDevice)
+        session.forms.withLock { $0 = [anOrder, picked("lend", "Dune"), filled(#"{"borrower":"Sam"}"#)] }
+        #expect(request(on: await record(engine.ask("Lend Dune to Sam."))) == Self.dune)
+        #expect(session.formPrompts.withLock { $0 }.count == 3)
+    }
+
+    /// Two readings that differ can each have one of two changes. Where it is one,
+    /// the reader chooses as they would have.
+    @Test(arguments: [true, false]) func twoReadingsThatDifferAreAReasonToAsk(isTwo: Bool) async throws {
+        let written = isTwo ? ["clear the history", "remove the theme"] : ["Clear the history and remove the theme"]
+        let list = written.map { "\"\($0)\"" }.joined(separator: ",")
+        let (engine, session, log) = makeSeveral(
+            [anOrder, picked("clear"), part(3), again("more_1"), filled(#"{"changes":[\#(list)]}"#)]
+                + (isTwo ? [picked("clear", kind: "order"), part(2), again("clear")] : [again("more_2")]), isLong: true
+        )
+        let recording = await record(engine.ask("Clear the history and remove the theme."))
+        #expect(further(recording) == (isTwo ? [AskFurtherChanges(next: ["remove the theme"])] : []))
+        #expect((recording.answer?.choices == nil) == isTwo && outcomes(log).first == (isTwo ? .several(2) : .unsure(["clear", "more_1", "more_2"])))
+        #expect(session.formPrompts.withLock { $0 }.count == (isTwo ? 8 : 6))
+    }
+
     /// One title that holds another names one thing.
     @Test func aTitleInsideAnotherIsOneThing() async throws {
         let (engine, session, _) = makeSeveral([anOrder, picked("lend", "Dune Messiah"), filled(#"{"borrower":"Sam"}"#)])

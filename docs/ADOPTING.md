@@ -314,7 +314,7 @@ empty, and AskKit says over the card, in the reader's language, that nothing cha
 button. So the card's `title` and `detail` have to say on their own what will happen.
 
 An answer holds one card. Asked for two changes at once, it offers the first, and the line over it says to
-ask again for another. Where a card can't be made there is none, the model answers, and the log says why. A
+ask again for another. (A chat with actions can [go on to the next](ACTIONS.md#several-changes-in-one-request).) Where a card can't be made there is none, the model answers, and the log says why. A
 tool that has to know whether its card is up reads `context.collector.turnProposal`.
 
 **A chat can offer everything your app has an action for**, with no tool for any of it: write the actions once and

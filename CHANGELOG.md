@@ -62,6 +62,13 @@ hand-offs say that they were opened, as before.
   only what says that and no more: "about two weeks" is the model's. A switch has two such titles, `titled(on:off:)`, on
   an action and on an `AskSetting`, and an action about no thing one with its value in it, "Switch to %@ mode". In
   Turkish a name takes whichever ending it needs, where the app's text has one.
+- **One request can ask for up to three changes** (`AskChatActions.readsSeveral`, off unless you turn it on,
+  [docs/ACTIONS.md](docs/ACTIONS.md#several-changes-in-one-request)). "Lend Dune to Ana and rate Emma five stars" is a card
+  for the first, which says what is still to come, and the next card comes once the reader has said yes or no to it. Each
+  has its own yes and its own Undo. Something else asked in between ends the rest, and the thread says what was left out,
+  as it does for those past the third. A thread drawn over `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)`
+  (`AskFurtherChanges`) and asks for each with `ask(change:before:scope:undoable:)`. A request for one change is read as
+  before. New cases: `AskTurnEvent.furtherChanges`, `AskOrigin.furtherChange` and `AskPickReport.Outcome.several`.
 - **An action and a switch can have a few titles that people type.** `AskAction.titled(_:)` and `titled(on:off:)`, and
   `AskSetting`'s, add one with each call, up to four of a kind, so "Stop watching Dune" and "Remove Dune" are both that
   card at once. Two actions that have one in common are named in `AskActionList.mistakes`.

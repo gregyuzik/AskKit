@@ -7,7 +7,7 @@ import FoundationModels
 /// The generation that writes out each change a request asks for, as a request of
 /// its own (`AskChatActions.readsSeveral`).
 ///
-/// **Only where the pick has a reason for it** (`AskOrderTaker.changes(asked:in:_:)`),
+/// **Only where the pick has a reason for it** (`AskOrderTaker.mayAskForSeveral(_:_:)`),
 /// so an order for one change, a question and a request that only sounds like two
 /// never wait for it. The reason is what the model chose or what the app's lookup
 /// found, and no word of any language: "and" is in "Simon and Garfunkel" too.

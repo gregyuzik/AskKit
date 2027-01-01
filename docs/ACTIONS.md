@@ -428,7 +428,7 @@ action's `guide` and title, so let those say what is on when it is on: "show the
 "Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. An order that names
 nothing and doesn't point back, as "I want to rate a book" after a card for Dune, can come to a card for Dune too,
 whose `summary:` says so. Asked for two changes at once, the chat offers the first and says that another takes another
-request.
+request, unless you have it [go on to the next](#several-changes-in-one-request).
 
 **"Undo that" and "undo everything" work with nothing more from you.** The chat answers with a card that names the
 last change still standing, or every one this chat made, and a yes to it undoes each as its own card's Undo does. A
@@ -717,6 +717,42 @@ answer to "Who to?" would have nobody to read it.
 
 A starter, a photo, "Another pick" and an App Intent's question aren't held against titles, as they aren't read for an
 order.
+
+#### Several changes in one request
+
+"Lend Dune to Ana and rate Emma five stars" is two orders. Turn on `readsSeveral`, and the chat takes them one after
+the other, up to three:
+
+```swift
+nonisolated extension LibraryActions {
+    /// One request can ask for a few changes, which come one card at a time.
+    var severalAtOnce: AskChatActions {
+        AskChatActions(all, uncovered: forChat.uncovered, readsSeveral: true)
+    }
+}
+```
+
+- **One card at a time, each with a yes of its own.** The first card says which are still to come. Once the reader has
+  said yes or no to it, the next comes by itself, under their own words for it. Nothing does them all at once. A card that
+  opens a sheet of yours holds the next back until the sheet is gone.
+- **Each is its own change**: its check, its Undo, and its place in "undo everything". "Undo that", Command-Z and a shake
+  take back the last one.
+- **One that can't be done says so when it comes, and the others still do.** One that lacks something asks for it, and the
+  next waits for the answer.
+- **Something else in between ends the rest.** The thread says which were left out, as it does for those past the third,
+  and for the ones that hadn't come when a chat is opened again later.
+- **An action that takes several things has them on one card**: "pack the jacket and the boots" for a
+  `.things("thing", upTo: 5)`. Where it takes one, "lend Dune and Emma" is two cards.
+- **A request for one change is read as it is without this**, and waits no longer for it. What may be for more takes the
+  device's model one short form more, which writes each change out as a request of its own.
+
+It is off unless you turn it on, since how well a request is taken apart differs with your actions and by language, as
+all reading does: ask your own chat for two things at once in each language first ([EVALUATING.md](EVALUATING.md#orders)).
+Leave it off where no words are read (`readsOrders`), where it does nothing. An App Intent's question never has a card,
+so it has none to go on to.
+
+A thread you draw yourself over `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)`, and asks for each once the
+one before it is over (`ask(change:before:scope:undoable:)`).
 
 #### A tool that offers one
 

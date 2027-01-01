@@ -178,11 +178,15 @@ nonisolated private final class DemoScriptedSession: AskSession {
     ///
     /// "Put … away for now" can be read three ways, and each reading of the
     /// library's long list has another: the reader is asked which.
+    ///
+    /// "Mark … as lent and mark … as lent" is two orders, written out as they
+    /// stand.
     func fill(
         _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
         let request = prompt.split(separator: "\n").last ?? ""
-        let lent = request.firstMatch(of: /Mark (.+) as lent/).map { String($0.1) }
+        let lent = request.firstMatch(of: /Mark (.+?) as lent/).map { String($0.1) }
+        let changes = request.components(separatedBy: " and mark ").map { $0.hasPrefix("Mark ") ? $0 : "mark \($0)" }
         let away = request.firstMatch(of: /Put (.+) away for now/).map { String($0.1) }
         let action = if away != nil {
             // The whole list, the section with that in it, and what is in
@@ -197,8 +201,8 @@ nonisolated private final class DemoScriptedSession: AskSession {
         let kind = instructions.contains("wants_it_done: ") ? (isOrder ? "wants_it_done" : "asks_something") : (isOrder ? "order" : "question")
         // One answer for every form: each takes the fields it asked for.
         return GeneratedContent(properties: [
-            "kind": kind, "action": action, "thing": away ?? lent ?? "", "second": "none",
-            "part": away == nil ? "part_1" : "part_2"
+            "kind": kind, "action": action, "thing": away ?? lent ?? "", "second": lent != nil && changes.count > 1 ? "lend" : "none",
+            "part": away == nil ? "part_1" : "part_2", "changes": changes
         ])
     }
 
