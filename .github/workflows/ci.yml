@@ -150,6 +150,20 @@ jobs:
       - uses: ./.github/actions/setup
       - run: scripts/ci.sh api
 
+  # It links a host's tests and runs none, so a runner under the package's
+  # macOS floor can run it too.
+  build-release:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: scripts/ci.sh build-release
+
   # The build matrix is ci.sh's own list, which the push gate builds too, so a
   # destination added there is built by both. Read on Linux: it needs no Xcode,
   # and a macOS minute costs ten of these.
@@ -206,7 +220,7 @@ jobs:
   # `changes`, which would otherwise read as everything skipped.
   ci-passed:
     name: CI passed
-    needs: [changes, checks, test, api, destinations, build, demo]
+    needs: [changes, checks, test, api, build-release, destinations, build, demo]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

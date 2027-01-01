@@ -15,6 +15,8 @@
 #                    catalogs
 #   api              the public API against the newest release tag, less the
 #                    breaks .github/api-breakage-allowlist.txt lists
+#   build-release    a Release build, for this Mac, of a package that depends on
+#                    AskKit and calls it as Tests/AskCrossPostureTests does
 #   build-ios-tests  the package's tests, built for an iPhone 18 Pro simulator
 #   test-ios         those tests, run on it
 #   build-ui-smoke   the demo's UI tests, built for an iPhone 18 Pro simulator
@@ -27,9 +29,9 @@
 #   destinations     those eight, one per line: CI's build matrix and
 #                    scripts/soft-deprecation-check.sh read them
 #   demo             the demo's three apps and its UI-test bundle
-#   all              checks, test, api, builds and demo: the default, what CI
-#                    runs (one job each), and what the push gate runs with no
-#                    PREPUSH_LIB. With one it adds build-ios-tests and
+#   all              checks, test, api, build-release, builds and demo: the
+#                    default, what CI runs (one job each), and what the push
+#                    gate runs with no PREPUSH_LIB. With one it adds build-ios-tests and
 #                    build-ui-smoke, and runs no simulator.
 #
 # Needs Xcode 27.3 or later and Python 3, plus
@@ -461,6 +463,53 @@ step_api() {
   fail "a break you intend: add each line above, as it stands, to $allowlist, and give the break a CHANGELOG entry. Otherwise put the API back."
 }
 
+# A host's Release build, the one it archives, which no other step makes: the
+# tests, the builds and the demo are all Debug. The optimizer compiles one
+# library's generic code into the library or the host that calls it, which then
+# asks the linker for what that code uses. A private type inside a public
+# generic one links in Debug and is an undefined symbol in Release.
+#
+# The host is a package of its own, made here, whose one target is
+# Tests/AskCrossPostureTests. That folder calls the public API, and from a
+# package outside this one it can call nothing else: a `package` declaration
+# those tests use by mistake doesn't compile here, though it does in AskKit.
+#
+# It is linked and not run, since `test` runs the same tests. It is built for
+# this Mac alone, so a fault in code only another platform compiles gets past
+# it. Cold, it takes about 70 seconds.
+step_build_release() {
+  local scratch log="$logs/build-release.log" macos tools
+  tools=$(head -n 1 Package.swift)
+  macos=$(sed -nE 's/.*\.macOS\("([0-9.]+)"\).*/\1/p' Package.swift | head -n 1)
+  make_scratch build-release
+  mkdir -p "$scratch/host/Tests"
+  ln -s "$PWD/Tests/AskCrossPostureTests" "$scratch/host/Tests/AskCrossPostureTests"
+  cat >"$scratch/host/Package.swift" <<EOF
+$tools
+import PackageDescription
+
+let package = Package(
+    name: "Host",
+    platforms: [.macOS("$macos")],
+    dependencies: [.package(name: "AskKit", path: "$PWD")],
+    targets: [
+        .testTarget(
+            name: "AskCrossPostureTests",
+            dependencies: ["AskActions", "AskActionsTesting", "AskCore", "AskUI", "AskIntents", "AskEvaluations"]
+                .map { .product(name: \$0, package: "AskKit") }
+        )
+    ]
+)
+EOF
+  say "a host's Release build (cold)"
+  if ! logged "$log" swift build -c release --build-tests --package-path "$scratch/host" --scratch-path "$scratch/build"; then
+    say "a host's Release build failed — $log"
+    { grep -E -A 2 'error:|Undefined symbols' "$log" || true; } | head -20 >&2
+    exit 1
+  fi
+  no_warnings "$log" "from a host's Release build"
+}
+
 # How many tests passed, from a result bundle: without PREPUSH_LIB, its
 # summary's passedTests, which counts a parameterized test once; with it, the
 # gate's count of each argument apart (`lib_count`), never under that. It
@@ -885,7 +934,7 @@ demo_build() { # scheme destination
 # `scripts/ci.sh test ios` fails instead of running the Mac's tests.
 step=${1:-all}
 case "$step" in
-  checks|test|api|build-ios-tests|test-ios|build-ui-smoke|builds|demo|all)
+  checks|test|api|build-release|build-ios-tests|test-ios|build-ui-smoke|builds|demo|all)
     [ "$#" -le 1 ] || fail "usage: scripts/ci.sh $step" ;;
   ui-smoke)
     for arg in "${@:2}"; do
@@ -898,6 +947,7 @@ case "$step" in
   checks) step_checks ;;
   test) step_test ;;
   api) step_api ;;
+  build-release) step_build_release ;;
   build-ios-tests) sim=$(ios_sim); step_build_ios_tests "$sim" ;;
   test-ios) step_test_ios ;;
   build-ui-smoke) sim=$(ios_sim); step_build_ui_smoke "$sim" ;;
@@ -905,7 +955,7 @@ case "$step" in
   build) step_build "$2" || exit 1 ;;
   builds) step_builds ;;
   demo) step_demo ;;
-  all) step_checks; step_test; step_api; step_builds; step_demo ;;
+  all) step_checks; step_test; step_api; step_build_release; step_builds; step_demo ;;
   *) say "unknown step '$step'"; usage >&2; exit 2 ;;
 esac
 say "$step: ok"
