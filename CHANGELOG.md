@@ -267,8 +267,6 @@ hand-offs say that they were opened, as before.
 
 ### Fixed
 
-- **The quieter text on visionOS can be read over a lit room.** The second lines in the list of actions were 3.3:1 on
-  its glass. They, and the quieter text of every other screen, are now as clear as the titles over them, and smaller.
 - **A keyboard that goes as a sheet over Ask is updated no longer starts the sheet over.** In an app with tabs and
   the composer's slot, going on from a form that was typed in, or from a search of the things, put the card on the
   chat and left the list of actions over it, back at its top.
@@ -321,6 +319,8 @@ hand-offs say that they were opened, as before.
   or `AskDevelopmentPark.setAppOptIn(_:)` took.** Swift wrapped it once more at each read
   (swiftlang/swift#54724), until calling it overflowed the stack: past 5,000 reads on a secondary thread. A
   question reads each ten times or so, so a batch or a long test run could meet it, and hardly a chat.
+- **The quieter text on visionOS can be read over a lit room.** The second lines in the list of actions were 3.3:1 on
+  its glass. They, and the quieter text of every other screen, are now as clear as the titles over them, and smaller.
 
 ## [0.12.0] - 2026-12-26
 
