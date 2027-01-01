@@ -378,6 +378,23 @@ extension AskEngineTests {
         #expect(outcomes(log) == [.question])
     }
 
+    /// So it is while the last one is on, which has the two alone to tell apart.
+    @Test func aRequestWhileTheTwoAreToldApartIsTheOneRead() async throws {
+        let (engine, session, log, _) = makeTwice([anOrder, picked("return", "Emma"), part(1), again("lend", "Emma"), aQuestion])
+        session.formHold.arm()
+        async let first = record(engine.ask("Emma is back."))
+        await session.formHold.isReached()
+        for _ in 1...4 {
+            session.formHold.release(holdingTheNext: true)
+            await session.formHold.isReached()
+        }
+        async let second = record(engine.ask("Who has Dune?"))
+        #expect(await first.answer == nil)
+        session.formHold.release()
+        #expect(await second.answer?.text == "Three of them.")
+        #expect(outcomes(log) == [.question])
+    }
+
     // MARK: - Choosing one
 
     /// The one chosen is an order from there: its values are read from the

@@ -68,6 +68,12 @@ hand-offs say that they were opened, as before.
   question is read once, as before. `AskActionSection` takes a `guide` for the model, `AskExpectation.Card` has a case
   for a card or a choice (`offeredOrAmongChoices`) with a metric of its own (`AskMetric.choice`), and
   `AskPickReport.Outcome` one for an order that isn't clear (`unsure`).
+- **The chat asks less often which action was meant, and sooner.** What an action's own check refuses now is no row where
+  another can be done, nor is an action that has no use for the thing that was named, and two actions of one title for
+  one thing are one row. Where one is left it is the card, and where all are refused the chat says why. A reader who
+  asks for what is so already, to take the star off something with none, is told that, with the other action to say yes
+  or no to. Where both readings are about one thing, those two are offered with no third looked for. And a day, a time,
+  hours or a length that is all there is to know is read with no form of the model's.
 - **What kind of request it is is told before any action is looked for**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). One short form, with none of the app's actions in it, tells an order
   from a question. So "How do I lend a book?" goes to the chat's model more often, where it could be taken for the

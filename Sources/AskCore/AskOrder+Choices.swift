@@ -67,14 +67,15 @@ nonisolated extension AskOrderDesk {
     /// The few to choose from where both readings have an order for `name`, and
     /// nothing has the name they wrote for its thing: what `other` has it for,
     /// and then the same action, for a thing to be chosen in a list. Nil where
-    /// `other` is no better: it needs a thing too, and found none.
+    /// `other` is no better: it needs a thing too, and found none, or can't be
+    /// done now.
     ///
     /// A name nothing has can say that the order was misread, "no more
     /// suggestions every day" as leaving out something called that, as well as
     /// that the app doesn't know what they call it.
     nonisolated(nonsending) func few(besides pick: AskPick, for name: String, or other: AskPick, of request: String) async -> [Candidate]? {
         guard case .order(let found?) = other.kind else { return nil }
-        let others = await candidates(other, for: found, of: request).filter(\.hasItsThing)
+        let others = await candidates(other, for: found, of: request).filter { $0.hasItsThing && $0.refusal == nil }
         guard !others.isEmpty else { return nil }
         // Without the name, or to choose it would only say once more that
         // nothing has it.

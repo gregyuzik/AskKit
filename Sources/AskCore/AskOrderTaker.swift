@@ -217,10 +217,11 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             return try await choice(of: [only], ratherThan: refused, desk, since: started)
         case .unsure(let readings):
             // A second reading that couldn't be made says the model is busy or
-            // won't have the request: the first's is enough to ask about. Two
-            // that are about one thing have the order half right, and it is one
-            // of them.
-            let other = second == nil || AskOrderDesk.areAboutOneThing(readings) ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
+            // won't have the request: the first's is enough to ask about. And
+            // two that are about one thing have the order half right: it is for
+            // one of them.
+            let isEnough = second == nil || AskOrderDesk.areAboutOneThing(readings)
+            let other = isEnough ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
             return try await choice(of: try await inTime { try await desk.few(of: readings, or: other, for: turn.question) }, desk, since: started)
         }
     }

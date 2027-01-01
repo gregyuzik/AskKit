@@ -1597,6 +1597,10 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    date it is part of there is the one. The days are compared and not the words: in "the 2019 pressing, bought May 12"
    the year is no part of a date, and a date on another day says nothing of this one. A number the reader didn't write
    is one the model made up, and is asked for.
+
+   No form is run where a day, a time, hours or a length is all that is left to know, and code reads one in the request,
+   outside the thing's name, that can only be one: "leave Rumours out for two weeks". The form would copy those words
+   for code to read. One that reads two ways, or an order that is the first of several, has its form.
 4. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
    was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.
@@ -1680,8 +1684,19 @@ it was told ahead of the first, so it costs what it does with a short list.
   is about, the thing one names and the other leaves out, is the one taken. Two that found different things don't agree.
 - **Where they don't, the answer asks which was meant** (`AskOrderDesk.weigh`), with up to three actions to choose from,
   and a last one that it is none of these: the first reading's, the second's, and what the order is for if it is for
-  neither, which one more form chooses from the actions that are left. Code compares what the model wrote and never the
+  neither, which one more form chooses from the actions that are left. Two that are about one thing of the app's have
+  the order half right, and are enough: that form isn't run for them. Code compares what the model wrote and never the
   reader's words (house rule 7).
+- **What is no choice isn't offered** (`AskOrderDesk.standing(_:)`), and one that is left of two readings is the card:
+  - Two actions of one title, for one thing, are one row, and the first of them that can be done is the one it is for.
+    Two of one title for no thing are still two, each with its section.
+  - An action that has no use for the thing it was read with, where the other is about that: a jacket, with the action
+    that sets the quiet hours.
+  - An action that refuses the thing now, where the other doesn't. That tells a thing from its opposite, the star from
+    taking it off, but for a reader who wants what is so already: "take the star off" something with none. The one
+    that can be done is then the opposite of what they said. So it is the card only where one more form, of the two
+    alone, has the order for it. Where it doesn't, the answer says why the other can't be done and asks about this one.
+  - Where all of it is refused, the first says why, in the action's own words, and there is nothing to choose.
 - **Each says what its card would**: the thing found for it, and a day, a time or a length where code reads one in the
   request. They are in the button's own words where those say every value, and after the title where they don't. The
   order keeps them, so the card has what its row said and no form is run for them.
