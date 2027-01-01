@@ -19,6 +19,20 @@ import FoundationModels
 /// **One action on two things has a field for each.** Where the pick took the order
 /// to be about both ("leave Rumours and Blue out for two weeks"), how many there are
 /// is settled, and asked for a list the model gave it back whole more often.
+///
+/// **Not on main, since it tells parts too badly.** Asked of a few dozen requests
+/// for two or three changes in English, German and Japanese that nothing was tuned
+/// on, over the demo's library, the on-device model lost or made up a part in more
+/// than one of four, and a few of sixty requests for one change were taken apart.
+/// Questions never were, and a request with no reason to ask paid nothing.
+///
+/// What it would need: a model that writes each part in the reader's own words,
+/// without leaving one out, changing its verb or misspelling a name, and that isn't
+/// refused by the guardrails for two plain orders in one sentence; a kind form that
+/// takes "rate this five stars and that two" for an order and no question; and a
+/// sign of the second change where neither the pick nor a name has one, as in "give
+/// it four stars and leave it out for a month". Two readings that differ are no
+/// such sign: that is what took most of the single requests apart.
 nonisolated struct AskChangesForm: Sendable {
     /// The reader's, as the pick's.
     var locale: Locale?
