@@ -113,7 +113,9 @@ reads: a short English phrase for a reader that isn't a person, where the id doe
 | `.day("due")`, `.time("at")`, `.hours("quiet")` | `AskDay`, `AskClockTime`, `AskHours` (`from:` and `until:`) |
 | `.text("note", upTo: 200)` | `String` |
 | `.line("name")` | `String`, on one line: Return in a form's field for it ends the typing |
+| `.line("borrower", naming: "person")` | The same, for the name of something you keep no list of. A form shows it as any line, and [in words](#from-a-chat) it is asked for as a person |
 | `.optional(.text("note"))` | The same, or nil |
+| `.optional(.number("stars", in: 1...5), clearsWhenLeftOut: true)` | The same, where nil takes away what is there |
 | `.all(.thing("book"), .text("borrower"))` | Two or three values. Put one `all` in another for more. |
 | `.nothing` | `Void` |
 
@@ -376,7 +378,8 @@ What the chat needs of an action:
   question. Without it AskKit asks its own, such as "For how long?", with the choices under it where there are
   only a few.
 - **Say so where one writes down what readers report**: `AskChatActions(all, writesDown: true)`. "Dune is back" and "I
-  lent it to Ana" ask for nothing, so without it most of these go to the chat's model as remarks. And where one goes
+  lent it to Ana" ask for nothing, so without it most of these go to the chat's model as remarks. With it, one that fits
+  no action still goes there: "this one never gets old" isn't told that it can't be done. And where one goes
   and looks, as "Check the Waiting List" would, `goesAndLooks: true` makes "see if my copy has come in" an order for it.
   Both are close to a question, so each is an order only once it has been read as one twice. Leave out what no action
   does, and the model has a kind less to choose from.
@@ -391,12 +394,28 @@ What the chat needs of an action:
   whatever action is nearest, or the chat says it can't be done. `.answeredInChat("find", guide: "…")` in `uncovered` is
   that name, and a request read as it goes on to the chat's model as a question does. One line does for all that the
   model finds, counts, lists and suggests. End its guide with "to read here in the chat" where an action of yours opens
-  a screen, since "show" can be for either. Where one reading has a request for that and another for an action, the chat
-  offers the action to say yes or no to if it has the thing named and can do it now, "Write a review: Dune", and answers
-  if not.
+  a screen, since "show" can be for either. Where one reading has a request for that and another for an action, the
+  action is offered to say yes or no to only where what was named says that it was meant, and else the chat answers:
+  - One that changes a thing is, where that goes by the name: "Write a review: Dune".
+  - One that opens a thing is, for a title in more than one word. The chat's answer shows "my records" too, and its
+    tiles open them.
+  - One that needs no thing is, where its title has what was named: "lay the library out as a list" and "Show the
+    Library". So title it with the words your readers use for it.
+  - One that is asked about first (`isConfirmedFirst`), as what deletes is, never is, nor one that can't be done now.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
-and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
+and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too. So is
+a name that comes back with the whole sentence in it, as "Dune is with Chloé" for the borrower of Dune, which
+`.line("borrower", naming: "person")` has less often than `.line("borrower")`. One of a list that can be left out is told
+twice where the request doesn't have its title, since a model chooses one as readily where none was said.
+
+**Say which values are taken away by leaving them out**: `.optional(_:clearsWhenLeftOut: true)`. Your `change:` gets nil
+for a price the reader never said, as it does for one they want gone, and "correct what I paid for Dune" would be a card
+that clears it. With it the chat takes away only what they ask to have taken away, "take the price off Dune", and asks for
+the price otherwise. Where they said something else of the thing, the day they bought it and not the shop, the card keeps
+the shop there is, which it knows from [`startingFrom(_:)`](#the-list-to-choose-from). A form is the same with it and
+without.
+
 A switch that is the way they want it has no card: the chat says that it's on already, where the action says how it is now
 (`startingFrom(_:)`, or its `get`).
 Which way they want it is read twice, and where the readings differ the chat asks "On or off?". It is read beside the
@@ -498,7 +517,8 @@ nonisolated extension LibraryActions {
 ```
 
 An action is one, whichever list has it: the same id needs the same values in both, or it is among the `mistakes`. In the
-words' list it can have another name for the model (`known(as:)`) and stand in another section.
+words' list it can have another name for the model (`known(as:)`) and stand in another section. One taken from the list, its
+types gone, can have both a name and a guide there: `action.known(as: "keep_aside", guide: "put a book aside for later")`.
 
 #### The list to choose from
 

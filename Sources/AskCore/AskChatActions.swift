@@ -35,7 +35,7 @@ nonisolated public struct AskChatActions: Sendable {
     /// Whether one of the actions writes down what the reader tells it, as
     /// "Mark as Returned" or "Log a Run" does, so that "Dune is back" and "I ran
     /// five kilometres" are orders. Where none does, each is a remark for the
-    /// chat to answer.
+    /// chat to answer, and so is one that fits no action where one does.
     public let writesDown: Bool
 
     /// What the chat can do.
@@ -186,9 +186,13 @@ nonisolated public struct AskUncoveredAction: Sendable, Identifiable {
     /// The model that looks for an action has to choose from the list, and takes
     /// one of these for whatever comes closest. Named there, it is this, and the
     /// request goes on to the chat as a question does, with no card and nothing
-    /// said. Where one reading of it has this and another an action about
-    /// something the app has, that action is offered to say yes or no to, and a
-    /// no goes to the chat. One is enough for all it reads, lists and suggests.
+    /// said. Where one reading of it has this and another an action, that is
+    /// offered to say yes or no to only where what was named says that it was
+    /// meant, as the book in "write a review of Emma" does, and a no goes to the
+    /// chat. An action that needs no thing counts by its title, one that opens a
+    /// thing by a title of more than one word, and one that is asked about first
+    /// (`isConfirmedFirst`) never does. One of these is enough for all the chat
+    /// reads, lists and suggests.
     ///
     /// - Parameter guide: what it is, in a short English phrase that says it is
     ///   to read in the chat: an app with an action that opens a screen of theirs

@@ -1492,7 +1492,9 @@ of the app's actions in its prompt.
   `LanguageModelSession` instances to focus on one part at a time with a new context window". It spares a question the
   reading of that list too, which was most of what it waited for.
 - **Those two are told twice.** Each is an order only where the next form has it for one too: the pick, or the second
-  reading where the pick failed. That form then has `kind` as its first field, question or order.
+  reading where the pick failed. That form then has `kind` as its first field, question or order. And a report that
+  neither reading has anything for is the session's, as a remark: "this one never gets old" asks for nothing that could
+  be refused. One for what the app said it can't do is told so, as any order is.
 - **A question right after a card is told again without the card.** The form sees the card, so that "it" is something,
   and beside it "I want to write a review of it" was told for a question about the card's thing in each language
   measured. Without it that is an order, and of 36 questions after a card each was still one. So where the two differ
@@ -1553,12 +1555,19 @@ order, which stands: the reader still confirms its card.
 Guin" is an order by its form, so the kind tells it for one, and the pick, which has to choose from the list, takes it
 for what is nearest: a card to sort the library, a choice, or nothing the app can do. An app names it beside what it
 can't do, and no form has a word more than one for that. A pick that says so is enough: the request is the session's
-from there, as a question is. Where the pick has an action and the second reading or the check says so, **the app's
-own lookup decides** (`AskOrderTaker.offer(_:for:or:_:since:)`). An action about something the app has, or about no
-thing, is offered to say yes or no to, and a no is answered by the session. One about something it hasn't got, or that
-can't be done now, is the session's at once. "Pick me something for a rainy evening" is read for an action about
-"rainy evening", and "write a review of The Dispossessed" for one about that book. The check can't tell the two: it
-has the action and the chat to choose from, and chose the action for nearly all of both.
+from there, as a question is. Where the pick has an action and the second reading or the check says so, or two readings
+have two and the third says so, **what was named decides** (`AskOrderDesk.Candidate.isMeant(by:)`): an action it speaks
+for is offered to say yes or no to, a no is answered by the session, and with none it is the session's at once. The check
+can't tell the two: it has the action and the chat to choose from, and chose the action for nearly all of both. What code
+knows of the action and of the name can:
+
+- **It changes a thing that goes by the name**: "write a review of The Dispossessed". Not one that an app's wide lookup
+  came back with, for "anything by Austen".
+- **It opens a thing by a title of more than one word.** A title of one word is as often a kind of thing, "my records",
+  and what the answer shows of those opens from its tiles.
+- **It needs no thing, and what was named is in its own title**: "lay the library out as a list" for "Show the Library".
+  It has nothing to be found, so the lookup used to let all of these by: "list the chisels I own" offered to open a page.
+- **Never one that is asked about first**, as what deletes is, nor one that can't be done now.
 
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its
@@ -1603,20 +1612,33 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    No form is run where a day, a time, hours or a length is all that is left to know, and code reads one in the request,
    outside the thing's name, that can only be one: "leave Rumours out for two weeks". The form would copy those words
    for code to read. One that reads two ways, or an order that is the first of several, has its form.
-4. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
+   A text is held to what they said of it, and not only to their words. One with the thing's own name in it is the
+   sentence and not the value, "Chloé has Dune right now" for who has Dune, unless the name was said twice ("call Dune
+   Dune Messiah"). So is the whole request, for a text of one line. A note can have either. A line that names a kind of
+   thing (`AskNeed.line(_:naming:upTo:)`) is asked for as the thing's own name is, "The person (borrower), as they named
+   it", and came back as the sentence far less often ([below](#what-the-values-were-measured-to-be)).
+
+   One of a list that can be left out is written as readily where none was said. Where the request doesn't have its title,
+   one short form more, of that list and "none", has to have it too. All of a list at once is what a form writes of none.
+4. **A value is taken away only where they asked for that** (`AskNeed.optional(_:clearsWhenLeftOut:)`). To an app that
+   says so, a card without the value takes it away, and a request that doesn't say it isn't one for that. So where none
+   was read, a short form tells whether they want it changed or gone (`AskOrderDesk.keepOrLeaveOut`). Gone, it is left
+   out of the card. Changed, it is asked for, or where they said something else of the thing it stays what it is now.
+   Where nothing is there now and something else was said, no form is run. One that fails takes nothing away.
+5. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
    was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.
-5. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
-6. **Which way a switch is turned is read twice.** The form with the values writes "on" or "off" as readily where it
+6. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
+7. **Which way a switch is turned is read twice.** The form with the values writes "on" or "off" as readily where it
    guessed, and a card for the wrong way looks like one for the right one. So an action with one switch has one short
    generation more, which reads nothing but the way, beside what the app says the setting does
    (`AskOrderDesk.isReadAsTheOther`). Where the two differ, the chat asks "On or off?" with both to tap. One that
    fails says nothing against the first, and what the reader answers is taken as they said it. Of 60 orders in English,
    German and Japanese for the demo's daily pick and seven switches made up beside it, few of which say "on" or "off",
    the form had 7 the wrong way. Four of those were asked about, and one it had right, for 0.4 s more each.
-7. **A switch that is so already has no card** (`AskOrderDesk.already`): the answer says that it is on, or off, which
+8. **A switch that is so already has no card** (`AskOrderDesk.already`): the answer says that it is on, or off, which
    also tells a reader who was misread. The way it is now never decides what a card says.
-8. **The card** is the one the action makes anywhere else, and the turn's whole answer
+9. **The card** is the one the action makes anywhere else, and the turn's whole answer
    ([Proposals](#proposals)). Asked for two changes, it says that it is for the first.
 
 **What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered.

@@ -194,6 +194,8 @@ import Testing
         #expect(fewer.list.actions.map(\.name) == ["place"] && fewer.words.actions.map(\.name) == ["put"])
         #expect(fewer.words.sections.map(\.guide) == ["where a shelf goes"])
         #expect(named.id == "place" && AskActionList { named }.actions.map(\.name) == ["put"])
+        let spoken = AskActionList { chat.list.actions.map { $0.known(as: "put", guide: "put a shelf somewhere") } }.actions.first
+        #expect(spoken?.id == "place" && spoken?.name == "put" && spoken?.guide == "put a shelf somewhere")
         let some = AskChatActions(chat.list, readsOrders: .in("en", "de"))
         #expect(some.readsOrders == .in([Locale.Language(identifier: "en"), Locale.Language(identifier: "de")]) && some.readsOrders != .never)
         #expect(!some.goesAndLooks && !some.writesDown)
@@ -236,6 +238,10 @@ import Testing
             .onOff, .number(1...3, isWhole: true), .number(0...1, isWhole: false), .day, .time, .hours,
             .things("shelf", upTo: 2), .text(upTo: 10)
         ])
+        let person = AskNeed<String>.line("owner", naming: "person", upTo: 10).parts.first
+        #expect(person?.isOneLine == true && person?.kind == .text(upTo: 10) && person != AskNeed<String>.line("owner", upTo: 10).parts.first)
+        let cleared = AskNeed<Int?>.optional(.number("count", in: 1...3), clearsWhenLeftOut: true).parts.first
+        #expect(cleared?.isOptional == true && cleared != AskNeed<Int?>.optional(.number("count", in: 1...3)).parts.first)
         #expect(need.parts.last?.isOneLine == false && AskNeed<String>.line("name", upTo: 10).parts.first?.isOneLine == true)
         let lengths = AskNeed<(Duration, Duration, Bool)>.all(
             .length("for", in: .seconds(60)...(.seconds(3_600))), .length("every", oneOf: [.seconds(60)]), .onOff())
