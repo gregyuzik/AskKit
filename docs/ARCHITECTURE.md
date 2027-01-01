@@ -1613,6 +1613,7 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    No form is run where a day, a time, hours or a length is all that is left to know, and code reads one in the request,
    outside the thing's name, that can only be one: "leave Rumours out for two weeks". The form would copy those words
    for code to read. One that reads two ways, or an order that is the first of several, has its form.
+
    A text is held to what they said of it, and not only to their words. One with the thing's own name in it is the
    sentence and not the value, "Chloé has Dune right now" for who has Dune, unless the name was said twice ("call Dune
    Dune Messiah"). So is the whole request, for a text of one line. A note can have either. A line that names a kind of
@@ -1624,9 +1625,9 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
 4. **A value is taken away only where they asked for that** (`AskNeed.optional(_:clearsWhenLeftOut:)`). To an app that
    says so, a card without the value takes it away, and a request that doesn't say it isn't one for that. So where none
    was read, a short form tells whether they want it changed or gone (`AskOrderDesk.keepOrLeaveOut`). Gone, it is left
-   out of the card. Changed, it is asked for, or where they said something else of the thing, another value to take away included, it stays
-   what it is now.
-   Where nothing is there now and something else was said, no form is run. One that fails takes nothing away.
+   out of the card. Changed, it is asked for, or where they said something else of the thing, another value to take away
+   included, it stays what it is now. Where nothing is there now and something else was said, no form is run. One that
+   fails takes nothing away.
 5. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
    was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.
