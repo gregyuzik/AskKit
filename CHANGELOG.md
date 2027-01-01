@@ -29,9 +29,10 @@ hand-offs say that they were opened, as before.
   [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). A domain gives its `AskActionList`, and each request is read on the
   device before the chat's model gets it: a question goes on as before, and "lend Dune to Ana" becomes a card with
   that action on it. AskKit finds the thing by the app's own lookup (`AskNeed.found(by:)`), reads days, times and
-  lengths from the reader's words, asks for what they left out (`AskNeed.asking(_:)`), and says so where the chat
-  can't do it (`AskUncoveredAction`) rather than offer what comes closest. "Undo that" and "undo everything" are one
-  card that names the last change still standing, or all of this chat's (`AskProposal.undoes`), and a yes to it undoes
+  lengths from the reader's words, a day with the year they wrote, asks for what they left out
+  (`AskNeed.asking(_:)`), and says so where the chat can't do it (`AskUncoveredAction`) rather than offer what comes
+  closest. "Undo that" and "undo everything" are one card that names the last change still standing, or all of this
+  chat's (`AskProposal.undoes`), and a yes to it undoes
   them newest first. It needs the on-device model. A domain that gives none runs no extra generation and works as
   before, as do the tools a domain offers cards with.
 - **Everything the chat can do, as a list to choose from, with no model**
@@ -53,6 +54,11 @@ hand-offs say that they were opened, as before.
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came
   closest. A check that fails leaves the order as it was. A question is read once, as before, and an app that names
   nothing it can't do runs no check.
+- **What is said like an order and the chat answers itself goes to the chat**
+  (`AskUncoveredAction.answeredInChat(_:guide:)`, [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). "Show me everything
+  by Le Guin" was a card for the nearest action, a choice, or told that it can't be done. An app names it once in
+  `uncovered`, for all that its tools find, count, list and suggest, and the request is then answered as a question is.
+  `AskPickReport.Outcome` has a case for it (`answeredInChat`). A chat that names none reads what it did, to the word.
 - **An order for one of many actions is read twice, and where it isn't clear the reader chooses**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
   goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you
@@ -86,7 +92,9 @@ hand-offs say that they were opened, as before.
 - **The last card draws fewer orders to its own thing.** Where an order is read twice and names nothing, the second
   reading is made without the card: after one for Dune, "no more suggestions" can't be taken for Dune's by both, and
   where they differ the chat asks which was meant. "Lend it too" is about Dune as before, and no order takes longer. An
-  order for an action that takes a thing, and names none ("I want to rate a book"), can still get the card's.
+  order for an action that takes a thing, and names none ("I want to rate a book"), can still get the card's. Nor does
+  the card make a question of an order: "I want to write a review of it" is told once more without it, as any question
+  right after a card is, which waits as long again for that as it did to be told.
 - **An order to turn on what is on already says so**, in place of a card that changes nothing.
 - **Which way an order turns a switch is read twice.** Where the two readings differ, the chat asks "On or off?" with
   both to tap, in place of a card for one of them that can be the wrong one. That takes one short generation more, for
@@ -178,7 +186,8 @@ hand-offs say that they were opened, as before.
   `AskReading` keeps what wasn't said apart from what can't be told, with every reading of the latter, so "at 9"
   is 9:00 and 21:00 and the caller asks. The calendar and the time it is now are passed in.
   "Not before 9" is after 9, and "don't call before 9", whose "not" could be either's, can't be told. A date with
-  its month is read as Apple's formatters write it, in words and in numbers.
+  its month is read as Apple's formatters write it, in words and in numbers, and with a year also where the day comes
+  after the month in a language that has it first ("mayo 12, 2027").
   A length can be a whole one ("einen ganzen Tag", "一整天"), the next one with a number or none ("for the next hour",
   "pendant les 8 prochaines heures", "خلال الأربع ساعات القادمة"), a small one ("na godzinkę", "una horita") or have its
   "for" written onto it ("bir saatliğine", "לשעה"). How often is none ("1日3回"), nor is "for next week", a date.

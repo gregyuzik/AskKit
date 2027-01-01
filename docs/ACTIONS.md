@@ -327,11 +327,13 @@ nonisolated extension LibraryActions {
         library.titles.map { AskThing($0.key, $0.value) }.sorted { $0.title < $1.title }
     }
 
-    /// What the chat can do, and what readers ask of it that it can't.
+    /// What the chat can do, what readers ask of it that it can't, and what its
+    /// model answers from the domain's tools.
     var forChat: AskChatActions {
         AskChatActions(all, uncovered: [
             AskUncoveredAction("sell", guide: "sell a book or give it away"),
-            AskUncoveredAction("buy", guide: "buy a new book", line: String(localized: "New books are in the Shop."))
+            AskUncoveredAction("buy", guide: "buy a new book", line: String(localized: "New books are in the Shop.")),
+            .answeredInChat("find", guide: "show, list, count or suggest some of their books, to read here in the chat")
         ])
     }
 }
@@ -382,6 +384,13 @@ What the chat needs of an action:
   catches most of what the reading took for an action, and makes an order's card come about a second later. The second
   reading of a long list has them on it already, so there it's checked only where that one failed. A question is told
   ahead of all this, whatever you name.
+- **Name what the chat answers itself.** "Show me everything by Le Guin" and "pick me something for a rainy evening"
+  are said like orders, and your domain's tools answer them. Without a name for that on the list they are taken for
+  whatever action is nearest, or the chat says it can't be done. `.answeredInChat("find", guide: "…")` in `uncovered` is
+  that name, and a request read as it goes on to the chat's model as a question does. One line does for all that the
+  model finds, counts, lists and suggests. End its guide with "to read here in the chat" where an action of yours opens
+  a screen, since "show" can be for either. Where one reading has a request for that and another for an action, the chat
+  offers the action to say yes or no to if it has the thing named, "Write a review: Dune", and answers if it hasn't.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.

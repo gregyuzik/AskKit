@@ -99,6 +99,41 @@ extension AskEngineTests {
         #expect(session.formPrompts.withLock { $0 }.map { $0.contains(Self.cardLine) } == [true, true, true, true, false])
     }
 
+    /// "I want to write a review of it" is told for a question about the card's
+    /// thing beside the card, and for an order without it. So the pick tells it
+    /// once more, beside the card, and it is about that.
+    @Test(arguments: [AskPickWords.Kind.wantsItDone, .tellsIt]) func anOrderThatIsAQuestionOnlyBesideTheCardIsOne(kind: AskPickWords.Kind) async throws {
+        let (engine, session, log) = await makeAfterACard([aQuestion, told(kind), picked("rate", "Emma", kind: "order"), part(1), again("rate"), filled(#"{"stars":4}"#)])
+        #expect(request(on: await record(engine.ask("I want to give it four stars.")))?.values == ["book": .text("emma"), "stars": .number(4)])
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("rate")])
+        // The second prompt is a new chat's, to the letter.
+        let prompts = session.formPrompts.withLock { $0 }, bare = "The person says: " + AskPrompt.fencedQuestion("I want to give it four stars.")
+        #expect(prompts.map { $0.contains(Self.cardLine) } == [true, false, true, false, false, false] && prompts[1] == bare)
+        #expect(session.formFields.withLock { $0 }.suffix(6).prefix(3) == [["kind"], ["kind"], ["kind", "action", "thing", "second"]])
+    }
+
+    /// A question either way is the session's after that one form more, and so is
+    /// one the pick has for a question too, or that couldn't be told again.
+    @Test(arguments: [
+        [aQuestion], [told(.asksHow)], [anOrder, picked("rate", "Emma", kind: "question")], [.failure(URLError(.badServerResponse))]
+    ] as [[Result<String, any Error>]])
+    func aQuestionAfterACardIsStillOne(forms: [Result<String, any Error>]) async throws {
+        let (engine, session, log) = await makeAfterACard([aQuestion] + forms)
+        #expect(await record(engine.ask("Who wrote it?")).answer?.text == "Three of them.")
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.question])
+        #expect(session.formPrompts.withLock { $0 }.count == 1 + forms.count)
+    }
+
+    /// One on how to do something isn't told again, nor is any after a card that
+    /// is about no thing, which the prompt has nothing of to leave out.
+    @Test(arguments: [(true, AskPickWords.Kind.asksHow), (false, .asksSomething)])
+    func aQuestionTheCardDoesntDrawIsToldOnce(isForAThing: Bool, kind: AskPickWords.Kind) async throws {
+        let (engine, session, log) = await makeAfterACard(forAThing: isForAThing, [told(kind)])
+        #expect(await record(engine.ask("How is it done?")).answer?.text == "Three of them.")
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [kind == .asksHow ? .howTo : .question])
+        #expect(session.formPrompts.withLock { $0 }.count == 1)
+    }
+
     /// With no card before it every form of an order is read by the same prompt
     /// to the letter.
     @Test func withNoCardBeforeItTheReadingsAreAsTheyWere() async throws {

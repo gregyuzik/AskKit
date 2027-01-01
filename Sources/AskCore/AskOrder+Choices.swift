@@ -56,7 +56,7 @@ nonisolated extension AskOrderDesk {
     /// that the app doesn't know what they call it.
     nonisolated(nonsending) func few(besides pick: AskPick, for name: String, or other: AskPick, of request: String) async -> [Candidate]? {
         guard case .order(let found?) = other.kind else { return nil }
-        let others = await candidates(other, for: found, of: request).filter { !$0.things.isEmpty || $0.order.action.subject == nil }
+        let others = await candidates(other, for: found, of: request).filter(\.hasItsThing)
         guard !others.isEmpty else { return nil }
         // Without the name, or to choose it would only say once more that
         // nothing has it.
@@ -173,6 +173,9 @@ nonisolated extension AskOrderDesk {
     struct Candidate: Sendable {
         var order: AskOrder
         let things: [AskThing]
+
+        /// Whether the app has what it is about, or it is about no thing.
+        var hasItsThing: Bool { !things.isEmpty || order.action.subject == nil }
     }
 
     /// `pick` as an order for each action it can be for: one, or those of a

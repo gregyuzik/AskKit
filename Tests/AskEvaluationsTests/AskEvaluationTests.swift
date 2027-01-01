@@ -130,11 +130,14 @@ import Testing
         ([aQuestion], AskExpectation.Reading.question, "a question"), ([#"{"kind": "asks_how"}"#], .question, "a question"),
         ([anOrder, #"{"action": "lend", "thing": "", "second": "none"}"#, #"{"action": "lend"}"#], .order, "an order, lend"),
         ([anOrder, picked, #"{"action": "sell"}"#], .uncovered, "an order for what it can't do, sell"),
+        ([anOrder, #"{"action": "find", "thing": "", "second": "none"}"#], .question, "what the chat answers itself, find"),
         ([anOrder, #"{"action": "none", "thing": "", "second": "none"}"#], .uncovered, "an order for what it can't do"),
         ([], nil, "failed, ScriptError")
     ] as [([String], AskExpectation.Reading?, String)])
     func aRequestIsHeldToWhatItWasReadAs(_ forms: [String], _ reading: AskExpectation.Reading?, _ what: String) async throws {
-        let actions = AskChatActions(Self.lending.list, uncovered: [AskUncoveredAction("sell", guide: "sell a book")])
+        let actions = AskChatActions(
+            Self.lending.list, uncovered: [AskUncoveredAction("sell", guide: "sell a book"), .answeredInChat("find", guide: "show some of their books in the chat")]
+        )
         for expected in [AskExpectation.Reading.question, .order, .uncovered] {
             let sample = AskSample("Can I lend it?", expecting: AskExpectation(reading: expected))
             var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: actions)) { request in

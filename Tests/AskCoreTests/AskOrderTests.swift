@@ -266,6 +266,25 @@ import Testing
         #expect(reader.value(of: need, in: try GeneratedContent(json: #"{"goal":7}"#)) == .notSaid)
     }
 
+    /// A day filled in with less than they said of it is theirs, with its year.
+    /// One with a year of something else's is still the last one or the next.
+    @Test(arguments: [
+        ("I bought it on May 12 2024", "may 12", "en_US", ["2024-05-12"]), ("am 12. Mai 2024 gekauft", "12. Mai", "de_DE", ["2024-05-12"]),
+        ("2024年5月12日に買った", "5月12日", "ja_JP", ["2024-05-12"]), ("the 2019 pressing, bought May 12", "May 12", "en_US", ["2026-05-12", "2027-05-12"])
+    ])
+    func aDayKeepsTheYearTheyWrote(said: String, words: String, locale: String, days: [String]) throws {
+        let need = try #require(AskAction(id: "bought", title: "Bought", systemImage: "cart", needs: AskNeed<AskDay>.day("day"), opens: .page).needs.first)
+        let june = try #require(AskTimeWordsTests.date("2026-06-01T16:00:00Z"))
+        let reader = AskValueReader(locale: Locale(identifier: locale), now: june, said: said)
+        let value = reader.value(of: need, in: try GeneratedContent(json: #"{"day":"\#(words)"}"#))
+        if days.count == 1 {
+            #expect(value == .value(.text(days[0])))
+        } else {
+            guard case .unclear(let choices) = value else { Issue.record("\(value)"); return }
+            #expect(choices.map(\.value) == days.map { .text($0) })
+        }
+    }
+
     /// Asked for, it is what they say, in whatever words.
     @Test func aNumberAskedForIsTakenAtTheModelsWord() async throws {
         let desk = desk([#"{"stars":4}"#, #"{"stars":5}"#])

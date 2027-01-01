@@ -175,7 +175,9 @@ nonisolated public struct AskExpectation: Codable, Sendable {
     /// `@unknown default`.
     @nonexhaustive
     nonisolated public enum Reading: String, Codable, Sendable {
-        /// A question, which the chat's model answers: "Can I lend a book?"
+        /// A question, which the chat's model answers: "Can I lend a book?" So is
+        /// what the app says the chat answers itself, "Show me what is lent"
+        /// (`AskUncoveredAction.answeredInChat(_:guide:)`).
         case question
         /// An order for one of the app's actions, or for an undo.
         case order

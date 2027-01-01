@@ -185,6 +185,8 @@ import Testing
         let chat = AskChatActions(AskActionList { Self.place(Store()) }, uncovered: [AskUncoveredAction("sell", guide: "sell a shelf", line: "No.")])
         #expect(chat.list.actions.count == 1 && chat.uncovered.first?.id == "sell")
         #expect(chat.uncovered.first?.guide == "sell a shelf" && chat.uncovered.first?.line == "No.")
+        let found = AskUncoveredAction.answeredInChat("find", guide: "find a shelf")
+        #expect(found.id == "find" && found.guide == "find a shelf" && found.line == nil && found.isAnsweredInChat && chat.uncovered.first?.isAnsweredInChat == false)
         #expect(chat.readsOrders == .always)
         #expect(chat.words.actions.map(\.id) == ["place"])
         let named = Self.place(Store()).known(as: "put")

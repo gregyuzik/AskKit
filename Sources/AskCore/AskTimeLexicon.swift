@@ -164,6 +164,10 @@ nonisolated struct AskTimeLexicon: Sendable {
 
     // MARK: Looking
 
+    /// Whether `year` is one people name in the calendar, or is none. The 2200 of
+    /// "January 3 2200" is an hour, and Thai's 2570 is 2027 in another calendar.
+    func isLikely(_ year: Int?) -> Bool { year.map { !isGregorian || (1900...2199).contains($0) } ?? true }
+
     /// Whether one of `words` is at `index`, and takes `count` tokens where that is given.
     func says(_ words: Set<AskHourWord>, at index: Int, in tokens: [AskTimeText.Token], count: Int? = nil) -> Bool {
         tokens.indices.contains(index) && hours.matches(at: index, in: tokens).contains { match in

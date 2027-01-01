@@ -128,10 +128,11 @@ nonisolated struct AskValueReader: Sendable {
     }
 
     /// What `text` can say of `need`, for the same kinds, each as a reader is
-    /// shown it; or nil where it says nothing of it.
+    /// shown it; or nil where it says nothing of it. A day is the one they said,
+    /// with its year, where `text` has less of it.
     func readings(of need: AskAnyNeed, in text: String) -> [AskOrderChoice]? {
         switch need.kind {
-        case .day: readings(words.date(in: text, now: now)) { days(in: $0) }
+        case .day: readings(words.date(in: text, of: said, now: now)) { days(in: $0) }
         case .time: readings(words.hours(in: text)) { if case .at(let time) = $0 { [choice(time)] } else { [] } }
         case .hours: readings(words.hours(in: text)) { if case .span(let from, let until) = $0 { [choice(from, until)] } else { [] } }
         case .length(let range): readings(words.duration(in: text, now: now)) { range.contains($0) ? [Self.choice($0)] : [] }

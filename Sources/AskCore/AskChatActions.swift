@@ -19,9 +19,11 @@ nonisolated public struct AskChatActions: Sendable {
     /// the words a list of their own. The chat offers each of them, but for one
     /// that needs a thing the app doesn't say how to find (`AskNeed.found(by:)`).
     public let words: AskActionList
-    /// What readers ask for and the chat can't do. With any named, each order for
-    /// one of `list` is checked beside them before anything comes of it, which is
-    /// one short generation more, and none for a question.
+    /// What readers ask for and none of the actions does: what the chat can't
+    /// do, and what it answers itself (`AskUncoveredAction.answeredInChat(_:guide:)`).
+    /// With any named, each order for one of `list` is checked beside them before
+    /// anything comes of it, which is one short generation more, and none for a
+    /// question.
     public let uncovered: [AskUncoveredAction]
     /// For which readers a request is read for an order. The list to choose
     /// from is there for every reader, whatever this says.
@@ -56,7 +58,9 @@ nonisolated public struct AskChatActions: Sendable {
     ///   - uncovered: what readers will ask for that isn't in the list. The
     ///     model is held to a closed list, and one that is close to what was
     ///     asked draws it: name what is close and can't be done, such as
-    ///     selling a book beside lending one. A few will do.
+    ///     selling a book beside lending one. A few will do. Name there too what
+    ///     readers say like an order and the chat answers itself, "show me
+    ///     everything by Le Guin", with `AskUncoveredAction.answeredInChat(_:guide:)`.
     ///   - readsOrders: for which readers a request is read for an order:
     ///     every one, unless you say otherwise.
     ///   - goesAndLooks: whether one of the actions goes and looks at how
@@ -145,21 +149,52 @@ nonisolated public struct AskOrderReading: Sendable, Equatable {
     }
 }
 
-/// Something readers ask a chat for that it can't do, so that it says so and
-/// doesn't offer what comes closest.
+/// Something readers ask a chat for that none of the app's actions does, so that
+/// the chat doesn't offer what comes closest: it says that it can't be done, or
+/// answers it itself.
+///
+///     AskUncoveredAction("sell", guide: "sell a book or give it away")
+///     AskUncoveredAction.answeredInChat("find", guide: "show, list, count or suggest some of their books, to read here in the chat")
 nonisolated public struct AskUncoveredAction: Sendable, Identifiable {
     /// Its name in code. No action in the list has it.
     public let id: String
     /// What it is, in a short English phrase: "sell a book or give it away".
     public let guide: String
     /// What to answer, in the reader's language: where to do it, or why it
-    /// can't be done. Nil says that it can't be done here, and what can.
+    /// can't be done. Nil says that it can't be done here, and what can. Nil too
+    /// for what the chat answers itself.
     public let line: String?
+    /// Whether the chat answers it itself (`answeredInChat(_:guide:)`).
+    public let isAnsweredInChat: Bool
 
+    /// Something the chat can't do, and says so.
     public init(_ id: String, guide: String, line: String? = nil) {
+        self.init(id, guide: guide, line: line, isAnsweredInChat: false)
+    }
+
+    private init(_ id: String, guide: String, line: String?, isAnsweredInChat: Bool) {
         self.id = id
         self.guide = guide
         self.line = line
+        self.isAnsweredInChat = isAnsweredInChat
+    }
+
+    /// Something that is said like an order and that the chat's own model and
+    /// tools answer: "show me everything by Le Guin", "pick me something for a
+    /// rainy evening".
+    ///
+    /// The model that looks for an action has to choose from the list, and takes
+    /// one of these for whatever comes closest. Named there, it is this, and the
+    /// request goes on to the chat as a question does, with no card and nothing
+    /// said. Where one reading of it has this and another an action about
+    /// something the app has, that action is offered to say yes or no to, and a
+    /// no goes to the chat. One is enough for all it reads, lists and suggests.
+    ///
+    /// - Parameter guide: what it is, in a short English phrase that says it is
+    ///   to read in the chat: an app with an action that opens a screen of theirs
+    ///   has "show" in both.
+    public static func answeredInChat(_ id: String, guide: String) -> AskUncoveredAction {
+        AskUncoveredAction(id, guide: guide, line: nil, isAnsweredInChat: true)
     }
 }
 

@@ -1493,6 +1493,12 @@ of the app's actions in its prompt.
   reading of that list too, which was most of what it waited for.
 - **Those two are told twice.** Each is an order only where the next form has it for one too: the pick, or the second
   reading where the pick failed. That form then has `kind` as its first field, question or order.
+- **A question right after a card is told again without the card.** The form sees the card, so that "it" is something,
+  and beside it "I want to write a review of it" was told for a question about the card's thing in each language
+  measured. Without it that is an order, and of 36 questions after a card each was still one. So where the two differ
+  the pick tells it once more, as it does those two. Only a question after a card about one of the app's things waits
+  for it, and as long again as for the first: 1.1 s each at the median, on a device busy with other work. One on how
+  something is done doesn't.
 - **It fails to the session.** With the kind not told, nothing says that it is an order, so nothing more is read.
 - **It isn't run where the app has just asked something.** "The first one?" can be an answer, a question or an order,
   and only the pick knows what was asked. `kind` is then its first field, as it is for those two. A question is one
@@ -1502,7 +1508,8 @@ of the app's actions in its prompt.
 **The pick then says which order** (`AskPicker`), in a generation like that one. It fills in three fields, in this
 order: `action`, one id of a closed list; `thing`, what it is about in the reader's words; and `second`, another id
 where they asked for two things. The list is the actions' ids with their guides, what the app says readers ask for and
-it can't do (`AskUncoveredAction`), "none", "undo", "undo_all" and, where the app has just asked something, "answer".
+none of them does (`AskUncoveredAction`), "none", "undo", "undo_all" and, where the app has just asked something,
+"answer".
 
 - **An action's line ends with its title**, in brackets after the English guide. That is the one place the model sees
   the words a reader of another language asks for it in.
@@ -1540,6 +1547,17 @@ the answer then says. A question, an undo and an answer to what the app asked ar
 an app that names nothing it can't do. A check that throws, is refused or takes over 6 s says nothing against the
 order, which stands: the reader still confirms its card.
 
+**What the chat answers itself goes to it** (`AskUncoveredAction.answeredInChat(_:guide:)`). "Show me everything by Le
+Guin" is an order by its form, so the kind tells it for one, and the pick, which has to choose from the list, takes it
+for what is nearest: a card to sort the library, a choice, or nothing the app can do. An app names it beside what it
+can't do, and no form has a word more than one for that. A pick that says so is enough: the request is the session's
+from there, as a question is. Where the pick has an action and the second reading or the check says so, **the app's own
+lookup decides** (`AskOrderTaker.offer(_:for:or:_:since:)`). An action about something the app has, or about no thing, is
+offered to say yes or no to, and a no is answered by the session. One about something it hasn't got is the session's
+at once. "Pick me something for a rainy evening" is read for an action about "rainy evening", and "write a review of The
+Dispossessed" for one about that book. The check can't tell the two: it has the action and the chat to choose from, and
+chose the action for nearly all of both.
+
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its
 transcript again: its first token came 0.6 to 0.8 s later than without. So the first word came 0.65 s later on a first
@@ -1574,8 +1592,11 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    for one the model came up with, it asks which they mean.
 3. **The values.** One more generation (`AskValueForm`) fills in what the action still needs, on a form with that
    action's needs alone and every field optional, so the model has no other field to fill by mistake. A day, a
-   time, hours or a length comes back as the reader's words, and `AskTimeWords` reads them. A number the reader
-   didn't write is one the model made up, and is asked for.
+   time, hours or a length comes back as the reader's words, and `AskTimeWords` reads them. A day can come back with
+   less of it than they wrote, "May 12" of "I bought it on May 12 2024", so it is looked for in the request too, and the
+   date it is part of there is the one. The days are compared and not the words: in "the 2019 pressing, bought May 12"
+   the year is no part of a date, and a date on another day says nothing of this one. A number the reader didn't write
+   is one the model made up, and is asked for.
 4. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
    was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.
@@ -1628,6 +1649,21 @@ The check took what the app can't do and was read as an order from 2 of 18 to no
 refused by the guardrails for one action in every language, and those orders stood. "Undo everything" is often read as
 "undo that" in German and in Japanese, which names one change on the card where they meant all. No other language has
 been measured.
+
+What the chat answers itself was measured with 20 requests said like orders, "Count my books" and "Show me everything by
+Miles Davis", and 20 orders, in each of those languages, once each, without a name for it and with one:
+
+| | Without | With |
+| --- | --- | --- |
+| For the chat, of 60: left to the session | 28 | 56 |
+| A card, a choice, or something asked back | 21 | 3 |
+| Told that it can't be done | 11 | 1 |
+| An order, of 60: the right card, the right one to choose, or asked for the rest | 57 | 56 |
+| Left to the session | 3 | 3 |
+| A card for another action | 0 | 1 |
+
+The second reading had three of the 60 orders for the chat, two of them "write a review of The Dispossessed", and the
+app's lookup kept each as one to say yes to. So it did with "show me my things year by year", which can be for either.
 
 #### Two readings of an order
 
@@ -1698,9 +1734,12 @@ English, German and Japanese, once each. One that names nothing was read as a qu
 | Both readings | 10 | 8 | 11 | 25 | 5 |
 | The first alone | 15 | 4 | 10 | 26 | 4 |
 | And what kind it is told first | 13 | 4 | 9 | 22 | 5 |
+| And a question told again without it | 14 | 2 | 13 | 29 | 0 |
 
 Told first, the kind had four of the first 30 for a question and three of the others, five of the seven "I want to
-write a review" or that of it, in every language. What is left on the card is nearly all orders for an action that
+write a review" or that of it, in every language. Told again without the card, one of the 60 is a question: a note to
+"ask the shop about the price". "I want to write a review", which names no book, is now a card for the card's. Of those
+that point back, one was asked what the note should say. What is left on the card is nearly all orders for an action that
 takes a thing ("Mark a book as lent"): both readings have the action right, and the first has the card's thing for it.
 A short form that asks whether the order points back was tried in a dozen wordings. Each missed most of those or took
 "I want to write a review of it" for one, so there is none.

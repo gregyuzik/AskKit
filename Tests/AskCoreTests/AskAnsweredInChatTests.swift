@@ -1,0 +1,183 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+import FoundationModels
+import Synchronization
+import Testing
+@testable import AskCore
+
+/// What is said like an order and the chat answers itself
+/// (`AskUncoveredAction.answeredInChat(_:guide:)`): wherever a reading has a
+/// request for it, the request is the session's, with no card, no choice and
+/// nothing said.
+extension AskEngineTests {
+    private nonisolated static let find = AskUncoveredAction.answeredInChat("find", guide: "show, list or suggest some of their books, to read here in the chat")
+
+    private func makeFinding(
+        _ forms: [Result<String, any Error>], isLong: Bool = true, reading: AskOrderReading = .always
+    ) -> (engine: AskEngine<FakeDomain>, session: FakeSession, log: FakeLogSink, seam: FakeSeam) {
+        let books = BookActions()
+        return makeOrderEngine(
+            books, forms, reading: reading, uncovered: books.actions.uncovered + [Self.find], list: isLong ? books.manyActions : books.actions.list
+        )
+    }
+
+    private func outcomes(_ log: FakeLogSink) -> [AskPickReport.Outcome] { log.picks.withLock { $0 }.map(\.outcome) }
+
+    nonisolated struct FoundReading: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let forms: [Result<String, any Error>]
+        var isLong = true
+    }
+
+    /// The pick, and where that has it for an action about something the app
+    /// hasn't got, the check, the second reading or the third. Where the first came
+    /// to nothing or couldn't be made, the second and its check. No form is filled
+    /// in after the one that says it.
+    @Test(arguments: [
+        FoundReading(testDescription: "the pick", forms: [anOrder, picked("find", "Le Guin")], isLong: false),
+        FoundReading(testDescription: "the pick of a long list", forms: [anOrder, picked("find", "Le Guin")]),
+        FoundReading(testDescription: "the check", forms: [anOrder, picked("lend", "Le Guin"), checked("find")], isLong: false),
+        FoundReading(testDescription: "the second", forms: [anOrder, picked("lend", "Le Guin"), part(1), again("find", "Le Guin")]),
+        FoundReading(testDescription: "the check, with no second", forms: [anOrder, picked("lend", "Le Guin"), .failure(URLError(.badServerResponse)), checked("find")]),
+        FoundReading(testDescription: "the check of what can't be done", forms: [anOrder, picked("lend", "Le Guin"), part(1), again("sell"), checked("find")]),
+        FoundReading(testDescription: "the second alone", forms: [anOrder, picked("none"), part(1), again("find")]),
+        FoundReading(testDescription: "the check of the second alone", forms: [anOrder, picked("none"), part(1), again("lend", "Le Guin"), checked("find")]),
+        FoundReading(testDescription: "the second, with no first", forms: [anOrder, .failure(URLError(.badServerResponse)), part(1), again("find")]),
+        FoundReading(testDescription: "the third", forms: [anOrder, picked("lend", "Le Guin"), part(1), again("lend", "Le Guin"), again("find", "Le Guin")])
+    ])
+    func oneReadingThatTheChatAnswersIsEnough(reading: FoundReading) async throws {
+        let (engine, session, log, _) = makeFinding(reading.forms, isLong: reading.isLong)
+        let recording = await record(engine.ask("Show me everything by Le Guin."))
+        let answer = try #require(recording.answer)
+        #expect(answer.text == "Three of them." && answer.proposal == nil && answer.choices == nil && answer.leadsToActions != true)
+        #expect(request(on: recording) == nil)
+        #expect(session.formPrompts.withLock { $0 }.count == reading.forms.count)
+        #expect(outcomes(log) == [.answeredInChat("find")])
+        #expect(session.prompts.withLock { $0 }.count == 1)
+    }
+
+    /// An action about something the app has, or about no thing, is to say yes or
+    /// no to, whichever form has the request for the chat: given to the chat, a
+    /// real order would be lost.
+    @Test(arguments: [
+        FoundReading(testDescription: "the check", forms: [anOrder, picked("return", "Emma"), checked("find")], isLong: false),
+        FoundReading(testDescription: "the second", forms: [anOrder, picked("return", "Emma"), part(1), again("find", "Emma")]),
+        FoundReading(testDescription: "the check, with no second", forms: [anOrder, picked("return", "Emma"), .failure(URLError(.badServerResponse)), checked("find")]),
+        FoundReading(testDescription: "the check of the second alone", forms: [anOrder, picked("none"), part(1), again("return", "Emma"), checked("find")]),
+        FoundReading(testDescription: "about no thing", forms: [anOrder, picked("clear", "the history"), part(1), again("find", "the history")])
+    ])
+    func anActionTheAppHasTheThingOfIsOffered(reading: FoundReading) async throws {
+        let (engine, session, log, _) = makeFinding(reading.forms, isLong: reading.isLong)
+        let answer = try #require(await record(engine.ask("Emma is on the shelf.")).answer)
+        let (id, title) = reading.testDescription == "about no thing" ? ("clear", "Clear the History") : ("return", "Mark as Returned: Emma")
+        #expect(answer.choices?.map(\.title) == [title] && answer.proposal == nil)
+        #expect(session.formPrompts.withLock { $0 }.count == reading.forms.count)
+        #expect(outcomes(log) == [.unsure([id])])
+        // No to it is the chat's answer, to what was asked.
+        let declined = await record(engine.ask(AskOrderLines.none(of: 1)))
+        #expect(declined.answer?.text == "Three of them." && session.formPrompts.withLock { $0 }.count == reading.forms.count)
+    }
+
+    /// An order that no reading has for it gets its card, what can't be done is
+    /// said, and two actions are still to choose from.
+    @Test func nothingElseIsTheChatsToAnswer() async throws {
+        let (carded, _, cards, _) = makeFinding([anOrder, picked("clear"), part(2), again("clear")])
+        #expect(request(on: await record(carded.ask("Clear the history.")))?.action == "clear" && outcomes(cards) == [.order("clear")])
+        let (told, _, tells, _) = makeFinding([anOrder, picked("sell", "Emma")])
+        #expect(await record(told.ask("Sell Emma.")).answer?.text == "Selling is done in the shop." && outcomes(tells) == [.uncovered("sell")])
+        let (asked, _, asks, _) = makeFinding([anOrder, picked("lend", "Emma"), part(1), again("return", "Emma"), again("none")])
+        #expect(await record(asked.ask("Emma is with Ana.")).answer?.choices?.map(\.title) == ["Mark as Lent: Emma", "Mark as Returned: Emma"])
+        #expect(outcomes(asks) == [.unsure(["lend", "return"])])
+    }
+
+    /// Of two actions that the readings have it for, what is left isn't the
+    /// chat's for being what is left: "None of these" is there for that.
+    @Test func whatIsLeftOfAChoiceIsNotTheChats() async throws {
+        let (engine, _, log, _) = makeFinding([anOrder, picked("lend", "Emma"), part(1), again("return", "Emma"), again("find", "Emma")])
+        let answer = try #require(await record(engine.ask("Emma is with Ana.")).answer)
+        #expect(answer.choices?.map(\.title) == ["Mark as Lent: Emma", "Mark as Returned: Emma"])
+        #expect(outcomes(log) == [.unsure(["lend", "return"])])
+    }
+
+    /// In an app that reads no orders, or not this reader's, it changes nothing.
+    @Test(arguments: [AskOrderReading.never, .in("de")]) func nothingIsReadForWhatTheChatAnswers(reading: AskOrderReading) async throws {
+        let (engine, session, log, _) = makeFinding([anOrder, picked("find")], reading: reading)
+        #expect(await record(engine.ask("Show me everything by Le Guin.")).answer?.text == "Three of them.")
+        #expect(session.formPrompts.withLock { $0 }.isEmpty && outcomes(log) == [.skipped(.language)])
+    }
+
+    // MARK: - What the model reads
+
+    /// What each form says to the model, in an app that names nothing the chat
+    /// answers, to the letter: what was measured of the words holds while they
+    /// stand.
+    @Test func theWordsOfAnAppTheChatAnswersNothingForStand() {
+        let chat = BookActions().actions
+        #expect(AskPickWords.kindInstructions(for: chat) == """
+        A person writes this to an app. Say what they want of it.
+
+        wants_it_done: they want the app to do, change, open or show something for them now. They can say it as a command, a polite "can you", a wish, a complaint or a plain remark on how it should be or what they no longer want
+        asks_how: they ask how a thing is done in the app, whether they can do it or it can be done ("can I", "can it", "is there a way"), or what happens if they do it
+        asks_something: they ask a question: how something is now ("is it back?", "is it broken, or is it just me?", "any trouble with it?"), what happened, when, why, or what a thing means
+        """)
+        #expect(AskPickWords.pickInstructions(for: chat, afterAsking: false) == """
+        Say which action the person asks the app for.
+
+        none: only asks a question, wants no change
+        \(Self.bookLines)
+        sell: sell a book
+        print: print a label
+        undo: only says to undo the last change (\(AskOrderLines.undoThis))
+        undo_all: says to undo everything, all the changes (\(AskOrderLines.undoThese))
+        """)
+        #expect(AskPickWords.checkInstructions(of: "lend", in: chat) == """
+        Say what the person asks for.
+
+        lend: mark as lent (Mark as Lent)
+
+        sell: sell a book
+        print: print a label
+        """)
+        #expect(AskPickWords.partInstructions(for: Array(AskChatActions(BookActions().manyActions).parts(from: 1).prefix(2))) == """
+        Say which part of the app the person's request is for.
+
+        part_1: lending books and getting them back (Loans)
+        part_2: delete, rate, quiet, remind, theme, shelves, clear (Your Books)
+        """)
+        #expect(AskPickWords.pickPrompt("Mute it too", offered: "Lend Emma", about: ["Emma"], asked: nil) == """
+        The last card offered: <rows>Lend Emma</rows>
+        The last answer was about: <rows>Emma</rows>
+        The person says: <user_request>Mute it too</user_request>
+        """)
+    }
+
+    private nonisolated static let bookLines = """
+    lend: mark as lent (Mark as Lent)
+    return: mark as returned (Mark as Returned)
+    delete: delete books (Delete Books)
+    rate: rate (Rate)
+    quiet: quiet hours (Quiet Hours)
+    remind: remind me (Remind Me)
+    theme: change theme (Change Theme)
+    shelves: show shelves (Show Shelves)
+    clear: clear the history (Clear the History)
+    """
+
+    /// Named, it is a line beside the rest, as what can't be done is, and the
+    /// form ahead of the pick and the one that tells the part don't know of it.
+    @Test func whatTheChatAnswersIsOneLineMore() throws {
+        let books = BookActions().actions, more = AskChatActions(books.list, uncovered: books.uncovered + [Self.find])
+        let line = "print: print a label\n", added = line + "find: \(Self.find.guide)\n"
+        for afterAsking in [true, false] {
+            #expect(AskPickWords.pickInstructions(for: more, afterAsking: afterAsking)
+                == AskPickWords.pickInstructions(for: books, afterAsking: afterAsking).replacing(line, with: added))
+        }
+        #expect(AskPickWords.checkInstructions(of: "lend", in: more) + "\n" == (AskPickWords.checkInstructions(of: "lend", in: books) + "\n").replacing(line, with: added))
+        #expect(AskPickWords.kindInstructions(for: more) == AskPickWords.kindInstructions(for: books))
+        #expect(AskPickWords.kindGuide(for: more) == AskPickWords.kindGuide(for: books))
+    }
+}
+
+#endif
