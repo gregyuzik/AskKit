@@ -94,6 +94,17 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
         return ask(question, mode: mode, images: images, scope: scope)
     }
 
+    /// The changes of an earlier question that were asked for, in order, each with
+    /// those still to come after it.
+    let changes = Mutex<[(change: String, further: AskFurtherChanges?)]>([])
+
+    func ask(
+        change: String, before further: AskFurtherChanges?, scope: String?, undoable: [AskProposal]?
+    ) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
+        changes.withLock { $0.append((change, further)) }
+        return ask(change, mode: .conversation, images: [], scope: scope, isStarter: false, undoable: undoable)
+    }
+
     func ask(
         _ question: String,
         mode: AskTurnMode,

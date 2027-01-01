@@ -381,6 +381,23 @@ import Testing
         #expect(written["proposalUndo"] is [String: Any])
     }
 
+    /// What a question asked for beside its turn's change is under its own key, and
+    /// only on a turn that has some. A turn whose changes this build can't read is
+    /// read without them.
+    @Test func whatATurnLeftToComeIsUnderItsOwnKeyAndOnlyWhereThereIsSome() throws {
+        var entry = AskThreadEntry<Row>(question: "q", text: "", answer: nil)
+        #expect(try !canonical(JSONEncoder().encode(entry)).contains("further"))
+        entry.further = AskFurtherChanges(next: ["rate Emma"], leftOut: ["clear it"])
+        var written = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any])
+        #expect(try canonical(value: #require(written["further"])) == canonical(Data(#"{"leftOut": ["clear it"], "next": ["rate Emma"]}"#.utf8)))
+        func read() throws -> AskThreadEntry<Row> {
+            try JSONDecoder().decode(AskThreadEntry<Row>.self, from: JSONSerialization.data(withJSONObject: written))
+        }
+        #expect(try read() == entry)
+        written["further"] = "both"
+        #expect(try read().further == nil && read().question == "q")
+    }
+
     /// A proposal whose perform hadn't returned when its turn was written: an
     /// entry in the form `performing` added, written with its id beside it and
     /// read back as it is, while the forms written before it read as they did

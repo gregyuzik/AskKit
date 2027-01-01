@@ -183,10 +183,11 @@ extension AskEngineTests {
         ("Verleihe Dune an Sam und bewerte Emma mit fünf Sternen", ["Dune an Sam verleihen", "Emma mit fünf Sternen bewerten"])
     ])
     func aChangeIsSaidInTheReadersWords(request: String, written: [String]) throws {
-        let content = try GeneratedContent(json: String(decoding: JSONEncoder().encode(["changes": written]), as: UTF8.self))
-        #expect(try AskChangesForm().read(content, of: request) == written)
-        let other = try GeneratedContent(json: String(decoding: JSONEncoder().encode(["changes": [written[0], "買い物をする", "Buy milk"]]), as: UTF8.self))
-        #expect(try AskChangesForm().read(other, of: request).isEmpty)
+        func read(_ changes: [String]) throws -> [String] {
+            try AskChangesForm().read(GeneratedContent(properties: ["changes": changes]), of: request)
+        }
+        #expect(try read(written) == written)
+        #expect(try read([written[0], "買い物をする", "Buy milk"]).isEmpty)
     }
 
     // MARK: - One that isn't a card

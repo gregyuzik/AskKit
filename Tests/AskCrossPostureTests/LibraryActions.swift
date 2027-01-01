@@ -318,6 +318,13 @@ nonisolated extension LibraryActions {
     }
 }
 
+nonisolated extension LibraryActions {
+    /// One request can ask for a few changes, which come one card at a time.
+    var severalAtOnce: AskChatActions {
+        AskChatActions(all, uncovered: forChat.uncovered, readsSeveral: true)
+    }
+}
+
 struct LendButton: View {
     let book: String
     let borrower: String

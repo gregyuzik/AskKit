@@ -119,6 +119,25 @@ import Testing
         #expect(chat.asker.outcomes.withLock { $0.map(\.outcome) } == [.performing, .confirmed(Self.added), .undoing, .undone(Self.back)])
     }
 
+    /// The next of the changes a question asked for waits for the sheet to be gone,
+    /// whatever came of it: a card under a sheet is one nobody sees come.
+    @Test(arguments: [true, false]) func theNextChangeWaitsForTheSheet(isFinished: Bool) async throws {
+        let chat = try await chat(offering: [])
+        defer { chat.remove() }
+        chat.asker.scripts([
+            .init(events: [.tier(.onDevice), .furtherChanges(AskFurtherChanges(next: ["lend it"])), .answer(AskAnswer(text: "", proposal: Self.add))]),
+            .init(events: [.tier(.onDevice), .answer(AskAnswer(text: "", proposal: AskProposal(title: "Lend", actionLabel: "Lend")))])
+        ])
+        chat.store.ask("Add Kind of Blue and lend it.")
+        await settle(chat.store)
+        try chat.tap()
+        if isFinished { chat.routes.sheet?.finished(AskPerformed(Self.added)) }
+        #expect(chat.store.turns.count == 1 && !chat.store.isThinking)
+        chat.routes.sheet = nil
+        await settle(chat.store)
+        #expect(chat.store.turns.map(\.question) == ["Add Kind of Blue and lend it.", "lend it"])
+    }
+
     /// Swiped away, or closed by a host that says nothing of it: the report
     /// goes with the sheet.
     @Test func aSheetThatClosesWithoutAWordIsNotDoneAndIsOfferedAgain() async throws {

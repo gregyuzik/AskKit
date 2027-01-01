@@ -203,6 +203,7 @@ import Testing
         #expect(keeper.goesAndLooks && keeper.writesDown)
         let titled = AskChatActions(AskActionList { Self.place(Store()).titled { "Put \($0) away" } }, readsTitles: true)
         #expect(titled.readsTitles && !keeper.readsTitles && titled.list.mistakes.isEmpty)
+        #expect(AskChatActions(chat.list, readsSeveral: true).readsSeveral && !chat.readsSeveral)
     }
 
     /// What a request is held against beside a card's own title, for an action's
