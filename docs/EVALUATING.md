@@ -238,6 +238,11 @@ whether the action was misread or its thing wasn't found. The generations ahead 
 `.form`. An order that was [a card's own title](ACTIONS.md#a-request-that-is-a-cards-title) has none, and its record says
 "by its title" (`isByTitle`): what it got says nothing of how well the model reads.
 
+**Where a request can be for [several changes](ACTIONS.md#several-changes-in-one-request)**, its record is the first's, with
+the rest in `AskTurnRecord.further`, each in the words it will be read in. So ask for two and for three things at once, and
+look for a change that was lost or made up, and ask for one that only sounds like two, "Name the library Rock and Roll",
+which has none there. Then ask for each of the rest by itself to see its card.
+
 **Ask in each language before you turn it on there** ([`readsOrders`](ACTIONS.md#the-list-first-and-words-by-language)),
 with the reader's `locale` on each sample, which is what decides whether it is read. Give the evaluation a domain whose
 `chatActions` read every request (`.always`): where the app's own leave a language out, its samples go to the chat's
