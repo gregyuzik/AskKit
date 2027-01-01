@@ -1617,7 +1617,7 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    sentence and not the value, "Chloé has Dune right now" for who has Dune, unless the name was said twice ("call Dune
    Dune Messiah"). So is the whole request, for a text of one line. A note can have either. A line that names a kind of
    thing (`AskNeed.line(_:naming:upTo:)`) is asked for as the thing's own name is, "The person (borrower), as they named
-   it", and came back as the sentence far less often ([below](#what-the-values-were-measured-to-be)).
+   it", and came back as the sentence far less often.
 
    One of a list that can be left out is written as readily where none was said. Where the request doesn't have its title,
    one short form more, of that list and "none", has to have it too. All of a list at once is what a form writes of none.
@@ -1691,8 +1691,47 @@ Miles Davis", and 20 orders, in each of those languages, once each, without a na
 | Left to the session | 3 | 3 |
 | A card for another action | 0 | 1 |
 
-The second reading had three of the 60 orders for the chat, two of them "write a review of The Dispossessed", and the
-app's lookup kept each as one to say yes to. So it did with "show me my things year by year", which can be for either.
+The second reading had three of the 60 orders for the chat, two of them "write a review of The Dispossessed", which the
+book they name keeps as one to say yes to.
+
+**Whether the app's lookup decides a tie or what was named does** was measured with 208 requests the rule wasn't written
+from, in English, German, Japanese and French, once each, on the demo's list and a few actions more. An action that
+needs no thing always passes the lookup, and that was nearly all of the difference:
+
+| | The lookup | What was named |
+| --- | --- | --- |
+| For the chat and said like an order, of 48: left to the session | 24 | 35 |
+| A choice with an action in it | 15 | 4 |
+| A card, or told that it can't be done | 9 | 9 |
+| An order, of 64: a card, or a choice | 56 | 56 |
+| A remark or a question, of 80: left to the session | 62 | 62 |
+
+On the 128 orders the rule was written from it cost three: "open my records" in English, and "sort everything by kind",
+which the title "Show the Library" has no word of, in German and in Japanese.
+
+A report that no reading has an action for is still told that it can't be done, with `writesDown` too. To leave it to the
+session was tried, and the only one of the 208 it changed was an order, "Nora has the Smoothing Plane now" in German.
+
+**What is taken for a value** was measured on forms for an action already chosen, in the same four languages. First 48
+reports of who has a thing, where it is kept or where it was bought:
+
+| | Any text | Not the sentence | And the kind named |
+| --- | --- | --- | --- |
+| The right name | 19 | 19 | 31 |
+| Asked for | 12 | 28 | 15 |
+| A wrong one on the card | 17 | 1 | 2 |
+
+Then 84 about values that can be left out, as `.optional(_:)` and with `clearsWhenLeftOut`:
+
+| | `.optional(_:)` | `clearsWhenLeftOut` |
+| --- | --- | --- |
+| To be changed, with no value said, of 20: asked for, and not a card that clears it | 0 | 17 |
+| To be taken away, of 20: the card that does | 14 | 20 |
+| The value said, of 16: on the card | 16 | 12 |
+
+The four lost in the last row are asked for, since the form had the whole sentence. One of a list that was never said was
+left out for 7 of 12 with the second form and for none without it, and one that was said stayed for all 16. That form
+took 1.1 s at the median of 26, from 0.6 s to 4.3 s, on a Mac short of memory.
 
 #### Two readings of an order
 

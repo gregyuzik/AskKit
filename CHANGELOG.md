@@ -104,8 +104,9 @@ hand-offs say that they were opened, as before.
 - **A text can name a kind of thing** (`AskNeed.line(_:naming:upTo:)`): a person, a shop, a place. In words the model is
   asked for one of those, and gives the name where it gave the sentence.
 - **What wasn't said of a value isn't on the card.** The sentence that has the thing's own name in it, "Chloé has Dune
-  right now", is no borrower of Dune, and is asked for. One of a list that can be left out is told twice where the request
-  doesn't have its title, for one short generation more.
+  right now", is no borrower of Dune, and is asked for. And an order that fills an `.optional(.choice(…))` or
+  `.optional(.choices(…))` whose title it doesn't say now runs one short generation more, about a second, and leaves the
+  value off the card unless that has it too. No app has to ask for either, and no form on screen changes.
 - **The words can have a list of their own** (`AskChatActions(_:inWords:uncovered:readsOrders:)`,
   [docs/ACTIONS.md](docs/ACTIONS.md#words-for-fewer-actions-than-the-list)): an action can be on the list to choose from
   and not be offered for words, or be known to the model by another name there. An action taken from the list, its types

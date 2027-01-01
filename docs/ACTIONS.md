@@ -398,15 +398,21 @@ What the chat needs of an action:
   - One that changes a thing is, where that goes by the name: "Write a review: Dune".
   - One that opens a thing is, for a title in more than one word. The chat's answer shows "my records" too, and its
     tiles open them.
-  - One that needs no thing is, where its title has what was named: "lay the library out as a list" and "Show the
-    Library". So title it with the words your readers use for it.
+  - One that needs no thing is only by a name that's in its title: "lay the library out as a list" and "Show the
+    Library". "Sort everything by kind" names nothing that title has, and goes to the chat. So title it with the words
+    your readers use for it.
   - One that is asked about first (`isConfirmedFirst`), as what deletes is, never is, nor one that can't be done now.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too. So is
 a name that comes back with the whole sentence in it, as "Dune is with Chloé" for the borrower of Dune, which
-`.line("borrower", naming: "person")` has less often than `.line("borrower")`. One of a list that can be left out is told
-twice where the request doesn't have its title, since a model chooses one as readily where none was said.
+`.line("borrower", naming: "person")` has less often than `.line("borrower")`.
+
+**An `.optional(.choice(…))` or `.optional(.choices(…))` can cost an order one short form more**, and you don't turn this
+on. A model chooses one of a list as readily where none was said. So where the order's form has one whose title the
+request doesn't say, the chat asks the model again, for that value alone, and leaves it off the card unless it gets the
+same. That took 1.1 s at the median on a Mac, for each such value. One that is said by its title costs nothing, nor does
+one the action needs, and a card from a form or a button is as it was.
 
 **Say which values are taken away by leaving them out**: `.optional(_:clearsWhenLeftOut: true)`. Your `change:` gets nil
 for a price the reader never said, as it does for one they want gone, and "correct what I paid for Dune" would be a card
