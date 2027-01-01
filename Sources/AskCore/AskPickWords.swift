@@ -111,21 +111,6 @@ nonisolated enum AskPickWords {
             + line("The app just asked them", asked) + "The person says: " + AskPrompt.fencedQuestion(request)
     }
 
-    // MARK: What it is about, where it names nothing
-
-    /// The ids for an order about the thing on the last card, and for one that
-    /// says nothing of which thing.
-    static let onTheCard = "that_one", notSaid = "not_said"
-
-    /// The instructions for telling those apart, read beside the card
-    /// (`pickPrompt(_:offered:about:asked:)`).
-    static let backInstructions = """
-        The app offered the person a card for one thing. Now they ask it for something. Say which thing that is for.
-
-        \(onTheCard): that same thing: they say it, that one, this, the same, too or also
-        \(notSaid): they don't say which thing, or it is for something new
-        """
-
     // MARK: Which of a few
 
     /// The ids of the actions the reader was offered, by their places, which is

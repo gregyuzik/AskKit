@@ -47,8 +47,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         }
 
         let picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
-        var prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
-        var pick: AskPick
+        let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
+        let pick: AskPick
         do {
             pick = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
         } catch {
@@ -60,11 +60,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         }
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
-           try await inTime({ [pick] in await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
-        if case .order(let id?) = kind, last?.card != nil, actions.names.contains(id) {
-            (pick, prompt) = try await afterTheCard(pick, for: id, by: picker, prompt, desk)
-            kind = pick.kind
-        }
+           try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
         if case .order(let id?) = kind, actions.names.contains(id), !parts.isEmpty {
             return try await readAgain(pick, for: id, prompt, desk, since: started)
         }
@@ -73,7 +69,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case (.answer, let question?):
             guard let offered = question.offered else {
                 report(.order(question.name))
-                return try await inTime { [pick] in try await desk.take(request, naming: pick.thing, for: question) }
+                return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
             }
             let step = try await inTime { Taken(step: try await desk.take(request, choosingFrom: offered, in: question)) }.step
             report(step == nil ? .question : .skipped(.choice))
@@ -81,7 +77,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case (.order(let id), _):
             let isKnown = id.map { actions.names.contains($0) || AskPickWords.undoIDs.contains($0) } ?? false
             report(id.flatMap { isKnown ? .order($0) : nil } ?? .uncovered(id))
-            return try await inTime { [pick] in try await desk.take(pick, for: id, of: request) }
+            return try await inTime { try await desk.take(pick, for: id, of: request) }
         case (.question, _), (.answer, nil):
             report(.question)
             return nil
@@ -94,47 +90,6 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
     private func report(_ outcome: AskPickReport.Outcome, after took: Duration) {
         setup.log.pick(AskPickReport(outcome: outcome, duration: took))
-    }
-
-    // MARK: - After a card
-
-    /// `pick`, an order for `id` read beside the card the chat last offered, and
-    /// the prompt for what is still to be read of it: those it was read by, or
-    /// both without the card where the order has nothing to do with it.
-    ///
-    /// The card is there for "mute it too", and a request that names nothing
-    /// and doesn't point back is given its thing as readily, and an action to go
-    /// with it. So where only the thread can have said what the order is about
-    /// (`AskOrderDesk.namer(of:for:in:)`), the model is asked whether it points
-    /// back, and one that doesn't is read as in a new chat. That takes an order
-    /// that points back one short generation, and every other none. Where it
-    /// can't be told, the order stands.
-    private nonisolated(nonsending) func afterTheCard(
-        _ pick: AskPick, for id: String, by picker: AskPicker, _ prompt: String, _ desk: AskOrderDesk
-    ) async throws -> (AskPick, String) {
-        let request = turn.question, titles = last?.rowTitles ?? []
-        // With no titles either: they are the card's own things.
-        let bare = AskPickWords.pickPrompt(request, offered: nil, about: [], asked: nil)
-        switch try await inTime({ await desk.namer(of: pick, for: id, in: request) }) {
-        case .request: return (pick, prompt)
-        // An order that needs no thing isn't about the card's, where it has one.
-        case .nobody: return (pick, titles.isEmpty ? prompt : bare)
-        case .thread: break
-        }
-        let isNew = try await tried("whether an order is about the last card's thing couldn't be told") {
-            let form = try AskForm(choosing: [AskPickWords.onTheCard, AskPickWords.notSaid], by: AskPickWords.backInstructions, locale: setup.locale)
-            return try AskForm.chosen(in: try await filler.fill(form, for: prompt, deadline: turn.deadline)) == AskPickWords.notSaid
-        }
-        guard isNew == true else { return (pick, prompt) }
-        setup.log.routing("[pick] an order for \(id) names nothing, and isn't about the last card's thing")
-        let again = try await tried("an order couldn't be read without the last card") {
-            try picker.read(try await filler.fill(try picker.form(), for: bare, deadline: turn.deadline))
-        }
-        // Beside the card it was an order, and it still is: one for nothing named.
-        guard let again, case .order = again.kind else {
-            return (AskPick(kind: pick.kind, thing: "", isFirstOfSeveral: pick.isFirstOfSeveral), bare)
-        }
-        return (again, bare)
     }
 
     // MARK: - A second reading
@@ -152,7 +107,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         _ pick: AskPick, for id: String, _ prompt: String, _ desk: AskOrderDesk,
         since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep? {
-        let second = try await second(pick, for: prompt)
+        let again = try await promptAgain(pick, for: id, prompt, desk)
+        let second = try await second(pick, for: again)
         let isUncovered = if case .order(let other?) = second?.kind { actions.uncovered.contains { $0.id == other } } else { false }
         let found = second == nil || isUncovered ? try await checked(id, for: prompt) : id
         let took = setup.clock.now() - started
@@ -167,11 +123,26 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case .unsure(let readings):
             // A second reading that couldn't be made says the model is busy or
             // won't have the request: the first's is enough to ask about.
-            let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: prompt)
+            let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
             let question = try await inTime { await desk.question(offering: try await desk.few(of: readings, or: other, for: turn.question)) }
             report(.unsure((question.offered ?? []).map(\.action.name).uniqued()), after: setup.clock.now() - started)
             return .asks(question)
         }
+    }
+
+    /// The prompt for reading an order again that `pick` read as one for `id`:
+    /// the first reading's `prompt`, or that without the last card where the
+    /// request names nothing and the card is about something.
+    ///
+    /// The card is there for "mute it too". But it draws an order that names
+    /// nothing to its own thing, and to an action that goes with one, and two
+    /// readings beside it can be drawn alike. Without it the second has only
+    /// what was said: where that comes to the same action, the order is about the
+    /// card's thing as before, and where it doesn't, the reader chooses.
+    private nonisolated(nonsending) func promptAgain(_ pick: AskPick, for id: String, _ prompt: String, _ desk: AskOrderDesk) async throws -> String {
+        guard let last, last.card != nil, !last.rowTitles.isEmpty,
+              try await inTime({ await desk.namesNothing(pick, for: id, in: turn.question) }) else { return prompt }
+        return AskPickWords.pickPrompt(turn.question, offered: nil, about: [], asked: question?.text)
     }
 
     /// The order read the other way (`AskPartPicker`), within the time one form

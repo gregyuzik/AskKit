@@ -376,6 +376,13 @@ extension AskEngineTests {
         #expect(session.formPrompts.withLock { $0 }.count == 4)
     }
 
+    /// A button that names the thing too is the row whole.
+    @Test func aRowNamesItsThingOnce() async throws {
+        let books = BookActions(), list = holding(books) { _ in "Hold Emma for 7 Days" }
+        let (engine, _, _, _) = makeOrderEngine(books, [picked("hold", "Emma"), part(1), again("lend", "Emma"), again("none")], list: list)
+        #expect(await record(engine.ask("Keep Emma for 7 days.")).answer?.choices?.first?.title == "Hold Emma for 7 Days")
+    }
+
     /// Where the button says nothing of it, or can't be made for want of the
     /// thing, the row says it after the action's title.
     @Test(arguments: [("Emma", "Put on Hold: Emma (1 week)"), ("Ulysses", "Put on Hold: 1 week")])

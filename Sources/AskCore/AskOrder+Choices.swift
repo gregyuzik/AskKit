@@ -98,7 +98,8 @@ nonisolated extension AskOrderDesk {
         if let button = await actions.words.button(of: AskActionRequest(action: order.action.id, values: known)) {
             let read = reader(of: button)
             if values.allSatisfy({ read.value(of: $0.need, in: button) == $0.choice.value.map(AskValueReader.Reading.value) }) {
-                return (order, Self.row(button, about: things))
+                let isNamed = order.titles.allSatisfy { AskMatching.isNamed($0, in: button) }
+                return (order, Self.row(button, about: isNamed ? nil : things))
             }
         }
         let said = values.map(\.choice.title).formatted(.list(type: .and))

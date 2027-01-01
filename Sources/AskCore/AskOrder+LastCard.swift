@@ -2,38 +2,26 @@
 
 import AskActions
 
-/// Whether an order took what it is about from the card before it.
+/// Whether an order says what it is about.
 ///
 /// Code tells that from what the model wrote and what the app's own lookups
-/// find, and the model whether the request points back (house rule 7).
+/// find, and never from what the reader's words mean (house rule 7).
 nonisolated extension AskOrderDesk {
-    /// What says which of the app's things an order is about.
-    enum Namer: Sendable {
-        /// The request does, or nothing was found for a name it has.
-        case request
-        /// Only the thread can have: the reader wrote no name, and what the pick
-        /// wrote for one finds nothing, or finds what the thread was on.
-        case thread
-        /// Nothing, for an action that needs none.
-        case nobody
-    }
-
-    /// What says which thing `pick`, an order for the actions called `name`, is
-    /// about. A name in another script is the request's: the lookup finds
-    /// something by it that the thread wasn't on.
-    nonisolated(nonsending) func namer(of pick: AskPick, for name: String, in request: String) async -> Namer {
-        var namer = Namer.nobody
+    /// Whether `request` names none of the app's things for `pick`, an order for
+    /// the actions called `name`: they need none, or what the pick wrote for one
+    /// isn't in it, and finds nothing but what the thread was on.
+    ///
+    /// A name in another script isn't in it either, and finds something else.
+    nonisolated(nonsending) func namesNothing(_ pick: AskPick, for name: String, in request: String) async -> Bool {
         for order in orders(for: name, from: pick, of: request) {
             guard let need = order.action.subject else { continue }
-            guard !AskMatching.says(pick.thing, in: request) else { return .request }
+            guard !AskMatching.says(pick.thing, in: request) else { return false }
             let things = await need.things(for: AskThingWords(pick.thing, in: request))
-            if !things.isEmpty {
-                let before = await need.things(for: AskThingWords("", in: thread))
-                guard things.allSatisfy(before.contains) else { return .request }
-            }
-            namer = .thread
+            guard !things.isEmpty else { continue }
+            let before = await need.things(for: AskThingWords("", in: thread))
+            guard things.allSatisfy(before.contains) else { return false }
         }
-        return namer
+        return true
     }
 }
 
