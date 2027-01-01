@@ -1909,9 +1909,14 @@ the app's own button or title has it there.
   asked only where the answer will be read.
 - **It comes before the host's own answer** (`deterministicAnswer(for:)`). After it, a host that answers every question on a
   device with no model would have to tell a title first, to leave it alone. A title that leaves something to ask waits
-  until after that answer, since a model may have to read what is said to it.
+  until after that answer, which can be the host's own way to ask.
 - **It runs for a reader `readsOrders` leaves out, and with no on-device model.** Both are about how well a model reads,
   and here none reads. So a chat that only has its list still gives a card to whoever types one of its rows out.
+- **For a reader `readsOrders` leaves out, a title is asked about only where code can read every answer**
+  (`AskOrderStep.isAnsweredByCode`), and then before any tier is chosen. The chat's own model, given the title instead,
+  would make a length up. One that needs a text by the end is the session's from the start, and so is one with a value
+  that can be taken away, since code knows no "none". Where orders are read the question waits for the on-device model,
+  which has any answer code can't read.
 - **The log says so** (`AskPickReport.isByTitle`), since such an order says nothing of how well the model reads.
 
 #### An answer to a question
@@ -1972,9 +1977,9 @@ tried as one title first, so nothing that is a card by itself is ever two.
   of them, and each has to come to the same action with the same values: in "Put Dune and Emma on hold for two weeks" the
   two weeks are for both. An action that takes several things has them on one card, and is no second change.
 - **It is a part of looking for a title**, under the same limits, and a request with many commas isn't looked at.
-- **Where no order is read, none may leave something to ask** (`AskOrderDesk.leavesNothingToAsk`), now or once the one
-  before it is done, as "lend Emma" does after "Emma is back". No model reads the answer there. All of the request is then
-  the session's, and not a part of it.
+- **Where no order is read, none may ask for what code can't read** (`AskOrderDesk.needsNoModel`), now or once the one
+  before it is done, as "lend Emma" does after "Emma is back". All of the request is then the session's, and not a part of
+  it.
 
 The form that tells an order, the pick and the forms for values are the same to the letter with it on
 (`AskSeveralChangesTests`).

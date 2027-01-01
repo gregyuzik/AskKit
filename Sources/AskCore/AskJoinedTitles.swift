@@ -92,16 +92,16 @@ nonisolated struct AskJoinedTitles: Sendable {
         end = AskPlainTitle.stop(endingIn: plain).flatMap { stop in names.contains { $0.contains(stop) } ? nil : stop } ?? plain.endIndex
     }
 
-    /// - Parameter canAsk: whether one of a few may leave something to ask. Where it
-    ///   may not, all of the request is left as it is for one that does.
-    nonisolated(nonsending) func request(canAsk: Bool) async -> AskTitledRequest? {
+    /// - Parameter canNeedAModel: whether one of a few may ask for what only a model
+    ///   reads. Where it may not, all of the request is left as it is for one that does.
+    nonisolated(nonsending) func request(canNeedAModel: Bool) async -> AskTitledRequest? {
         var known: [String.Index: Reading] = [:]
         guard case .one(let parts) = await reading(from: plain.startIndex, &known) else { return nil }
         let orders = parts.flatMap(\.orders)
         guard Set(orders.map(Key.init)).count == orders.count else { return nil }
         let requests = parts.flatMap(\.requests)
         guard requests.count > 1 else { return orders.first.map(AskTitledRequest.order) }
-        if !canAsk { for order in orders where await !desk.leavesNothingToAsk(order) { return nil } }
+        if !canNeedAModel { for order in orders where await !desk.needsNoModel(order) { return nil } }
         return .several(requests)
     }
 

@@ -150,9 +150,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     nonisolated(nonsending) func readTitle() async throws -> (titled: Titled, report: AskPickReport)? {
         guard question?.choice(turn.question) == nil, question?.isForText != true else { return nil }
         let started = setup.clock.now(), desk = self.desk, request = turn.question
-        // One that leaves something to ask needs its answer read.
-        let several: AskTitleReader.Several = !desk.actions.readsSeveral ? .never
-            : desk.actions.readsOrders.covers((setup.locale ?? .current).language) ? .always : .whereNothingIsLeftToAsk
+        let several: AskTitleReader.Several = !actions.readsSeveral ? .never
+            : actions.readsOrders(in: setup.locale) ? .always : .whereNoModelIsNeeded
         let progress = AskTitleProgress()
         let read = try await AskDeadline.run(
             until: min(turn.deadline, started + AskTitleReader.limit), or: min(turn.deadline, started + AskTitleReader.longestLimit),

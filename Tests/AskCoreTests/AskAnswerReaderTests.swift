@@ -28,7 +28,7 @@ import Testing
         var testDescription: String { locale }
     }
 
-    nonisolated private static let wordings: [Wording] = [
+    nonisolated static let wordings: [Wording] = [
         .init(
             locale: "en", twoHours: ["2 hours", "two hours", "for 2 hours", "For two hours.", "2h"],
             notTwoHours: ["in 2 hours", "2 hours ago", "not 2 hours", "about 2 hours", "2 or 3 hours", "2"],

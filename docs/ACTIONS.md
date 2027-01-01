@@ -737,8 +737,14 @@ A request is held against what you have written:
 
 **It works where no words are read too**: for a language `readsOrders` leaves out, under `.never`, and with no on-device
 model. That setting is for how well a model reads each language, and here none does. What you get there is the card, a
-refusal and "Undo". A title with something still to ask for, "Lend Dune", goes to the chat's model there, since not
-every answer to "Who to?" is one that can be read without a model.
+refusal, "Undo", and a question where something is still to be known: "Put Dune on hold" asks for how long, and code
+[reads the answer](#from-a-chat). An answer it can't read goes to the chat's model, whose card for the same action has to
+have a value the answer says, or the chat asks again. With no model to read it, it asks again too.
+
+- **Everything the action asks for has to be of a kind code can read**: a length, a number, a day, a time, hours, on or
+  off, a choice, or one of your things by its whole title. A title that needs a text, "Lend Dune", goes to the chat's model
+  where orders aren't read, since any words at all can answer "Who to?".
+- **So does one with a value that can be taken away** (`clearsWhenLeftOut: true`), since "none" is an answer to it too.
 
 A starter, a photo, "Another pick" and an App Intent's question aren't held against titles, as they aren't read for an
 order.
@@ -781,9 +787,10 @@ nonisolated extension LibraryActions {
 - **No model is asked whether it is several**, and nothing it is asked is any different with this on.
 
 It has a switch of its own because a thread you draw yourself has more to do for it (below). Where no order is read
-(`readsOrders`) it works for titles that leave nothing to ask, in each language your app has: the answer to a question
-can need a model to read it. With one that leaves something, "Emma is back and rate Dune", the chat's model has the whole
-request as it was written. An App Intent's question never has a card, so it has none to go on to.
+(`readsOrders`) it works in each language your app has for the titles that are
+[asked about there](#a-request-that-is-a-cards-title), and for those with nothing to ask: "Emma is back and put Dune on
+hold" asks for how long once Emma is done. With one that needs a text, "Emma is back and lend Dune", the chat's model has
+the whole request as it was written. An App Intent's question never has a card, so it has none to go on to.
 
 A thread you draw yourself over `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)`, and asks for each once the
 one before it is over (`ask(change:before:scope:undoable:)`).

@@ -115,8 +115,8 @@ extension AskEngineTests {
         #expect(await record(engine.ask("Emma is back")).answer?.text == "From the app." && log.picks.withLock { $0 }.isEmpty)
     }
 
-    /// What the card still needs is asked, and a model reads the answer. So it is
-    /// asked only where one would.
+    /// A text that the card still needs is asked for, and a model reads the answer. So
+    /// it is asked for only where one would.
     @Test func whatATitleLeavesOutIsAsked() async throws {
         let (engine, session, log) = makeTitleEngine(BookActions(), [picked("answer", kind: "order"), filled(#"{"borrower":"Sam"}"#)])
         let asked = await record(engine.ask("Lend Dune"))
