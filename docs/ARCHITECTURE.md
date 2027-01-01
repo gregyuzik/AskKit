@@ -1926,6 +1926,10 @@ request itself, whichever way the model split it. Where a check fails, or the fo
 does, the request is read as it is without this, and its card says that it is for one change and that another takes another
 request. So a request for one change pays nothing where there is no reason, and one form where there is.
 
+What was tried and dropped: one more kind in the form that tells an order, and a number of changes in the pick, which both
+missed many requests for several and took some single orders for one; and a form that only chooses where in the request each
+change begins, so that nothing is written anew, which chose places in the middle of one.
+
 **Each change is a turn of its own**, under the reader's words for it (`AskOrigin.furtherChange`), because a turn is what
 has one card, one undo and one place on the thread. The first is the turn that was asked. The engine reads the first
 change alone and says what comes after it (`AskTurnEvent.furtherChanges(_:)`). It keeps none of that, but beside a
