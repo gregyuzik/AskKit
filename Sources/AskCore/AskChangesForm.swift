@@ -15,9 +15,15 @@ import FoundationModels
 /// **The model writes them, and code only checks that they are the reader's.** What
 /// two changes share has to be said of each, "for an hour" or who to, and where
 /// one ends and the next begins is grammar.
+///
+/// **One action on two things has a field for each.** Where the pick took the order
+/// to be about both ("leave Rumours and Blue out for two weeks"), how many there are
+/// is settled, and asked for a list the model gave it back whole more often.
 nonisolated struct AskChangesForm: Sendable {
     /// The reader's, as the pick's.
     var locale: Locale?
+    /// What the request names.
+    var named = AskOrderDesk.NamedThings()
 
     /// The most that are written, so that what is past the most a request is read
     /// for is known, and can be said.
@@ -25,27 +31,62 @@ nonisolated struct AskChangesForm: Sendable {
     /// The most tokens the form may take: that many short sentences.
     static let maximumTokens = 300
 
+    /// The names of the fields for one thing each, or none where it is a list.
+    private var fields: [String] { named.both.prefix(Self.most).indices.map { "request_\($0 + 1)" } }
+
     func form() throws -> AskForm {
-        let root = DynamicGenerationSchema(name: "Request", properties: [
+        let isForEach = !named.both.isEmpty
+        let root = DynamicGenerationSchema(name: "Request", properties: isForEach ? zip(fields, named.both).map { field, thing in
+            .init(
+                name: field, description: AskPickWords.changeGuide(for: AskPrompt.clamp(thing.title, AskPrompt.shortClamp)),
+                schema: DynamicGenerationSchema(type: String.self)
+            )
+        } : [
+            .init(
+                name: "count", description: AskPickWords.changesCountGuide,
+                schema: DynamicGenerationSchema(type: Int.self, guides: [.range(1...Self.most)])
+            ),
             .init(
                 name: "changes", description: AskPickWords.changesGuide,
                 schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(type: String.self), minimumElements: 1, maximumElements: Self.most)
             )
         ])
         return AskForm(
-            instructions: [AskPrompt.localeLine(locale ?? .current), AskPickWords.changesInstructions].compactMap(\.self).joined(separator: "\n\n"),
+            instructions: [AskPrompt.localeLine(locale ?? .current), isForEach ? AskPickWords.changeOfEachInstructions : AskPickWords.changesInstructions]
+                .compactMap(\.self).joined(separator: "\n\n"),
             schema: try GenerationSchema(root: root, dependencies: []), maximumTokens: Self.maximumTokens
         )
     }
 
-    /// The changes written there, or none where `request` asks for one alone, or
-    /// where what was written isn't what it says.
-    func read(_ content: GeneratedContent, of request: String) throws -> [String] {
-        let written = try content.value([String].self, forProperty: "changes").map(Self.plain).filter { !$0.isEmpty }
+    /// What came of it.
+    enum Written: Equatable {
+        /// The request asks for one change.
+        case one
+        /// A request for each.
+        case several([String])
+        /// It asks for several, and what was written isn't what it says: words that
+        /// aren't in it, a thing it names in none of them, or two in one where an
+        /// order is for one.
+        case unclear
+    }
+
+    func read(_ content: GeneratedContent, of request: String) throws -> Written {
+        let fields = fields
+        let written = try fields.isEmpty ? content.value([String].self, forProperty: "changes") : fields.map { try content.value(String.self, forProperty: $0) }
+        return read(written, of: request)
+    }
+
+    func read(_ written: [String], of request: String) -> Written {
+        let written = written.map(Self.plain).filter { !$0.isEmpty }
         var changes: [String] = []
         for change in written where !changes.contains(where: { AskMatching.isTitle($0, named: change) }) { changes.append(change) }
-        guard changes.count > 1, changes.allSatisfy({ Self.isSaid($0, in: request) }) else { return [] }
-        return changes
+        guard changes.count > 1 else { return .one }
+        let titles = changes.map { Set(AskMatching.named(in: $0, among: named.things).map(\.title)) }, single = Set(named.single.map(\.title))
+        // "Go ahead and…" is no thing to miss.
+        let needed = named.things.map(\.title).filter { AskMatching.writes($0, in: request) }
+        guard changes.allSatisfy({ Self.isSaid($0, in: request) }), needed.allSatisfy({ title in titles.contains { $0.contains(title) } }),
+              titles.allSatisfy({ $0.intersection(single).count < 2 }) else { return .unclear }
+        return .several(changes)
     }
 
     /// `change` as a request of its own: on one line, and without the full stop of

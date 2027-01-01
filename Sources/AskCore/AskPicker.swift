@@ -60,7 +60,7 @@ nonisolated struct AskPick: Sendable, Equatable {
     /// What it is about, in the reader's words, or empty.
     let thing: String
     /// They asked for more than this one change.
-    let isFirstOfSeveral: Bool
+    var isFirstOfSeveral: Bool
     /// The same action was written as the second, as it is for "rate Dune five
     /// stars and Emma three", and now and then for one change.
     var isTwice = false

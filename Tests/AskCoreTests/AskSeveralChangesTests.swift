@@ -29,7 +29,7 @@ extension AskEngineTests {
 
     private func changes(_ changes: String...) -> Result<String, any Error> {
         let list = changes.map { "\"\($0)\"" }.joined(separator: ",")
-        return filled(#"{"changes":[\#(list)]}"#)
+        return filled(#"{"count":\#(changes.count),"changes":[\#(list)]}"#)
     }
 
     /// What `recording` says comes after its turn.
@@ -154,6 +154,19 @@ extension AskEngineTests {
         #expect(further(recording) == [AskFurtherChanges(next: ["The Hobbit is back"])])
     }
 
+    /// Where the pick has both for what the order is about, the form has a field for
+    /// each and no count: that there are two is known.
+    @Test func oneActionOnTwoThingsHasAFieldForEach() async throws {
+        let (engine, session, log) = makeSeveral([
+            anOrder, picked("return", "Emma and The Hobbit"), filled(#"{"request_1":"Emma is back","request_2":"The Hobbit is back."}"#),
+            picked("return", "Emma", kind: "order")
+        ])
+        let recording = await record(engine.ask("Emma and The Hobbit are back."))
+        #expect(request(on: recording)?.values == ["book": .text("emma")])
+        #expect(further(recording) == [AskFurtherChanges(next: ["The Hobbit is back"])])
+        #expect(outcomes(log).first == .several(2) && session.formPrompts.withLock { $0 }.count == 4)
+    }
+
     /// A thing the order has no place for is another change, though the action
     /// takes several, or needs none at all.
     @Test(arguments: [
@@ -228,12 +241,22 @@ extension AskEngineTests {
         ("デューンをサムに貸してエマに星5つを付けて", ["デューンをサムに貸す", "エマに星5つを付ける"]),
         ("Verleihe Dune an Sam und bewerte Emma mit fünf Sternen", ["Dune an Sam verleihen", "Emma mit fünf Sternen bewerten"])
     ])
-    func aChangeIsSaidInTheReadersWords(request: String, written: [String]) throws {
-        func read(_ changes: [String]) throws -> [String] {
-            try AskChangesForm().read(GeneratedContent(properties: ["changes": changes]), of: request)
-        }
-        #expect(try read(written) == written)
-        #expect(try read([written[0], "買い物をする", "Buy milk"]).isEmpty)
+    func aChangeIsSaidInTheReadersWords(request: String, written: [String]) {
+        #expect(AskChangesForm().read(written, of: request) == .several(written))
+        #expect(AskChangesForm().read([written[0], "買い物をする", "Buy milk"], of: request) == .unclear)
+    }
+
+    /// One that has nothing of a thing the request names was lost on the way, and
+    /// one about two things, where an order is for one, was never taken apart. A
+    /// title that is an everyday word is missed only where it is written as one.
+    @Test(arguments: [
+        ("Emma is back and lend Go", ["Emma is back", "lend it"], false), ("Emma and Go are back", ["Emma and Go are back", "Emma is back"], false),
+        ("Emma and Go are back", ["Emma is back", "Go is back"], true), ("Go ahead, Emma is back and clear it", ["Emma is back", "clear it"], true)
+    ])
+    func eachThingIsInAChangeOfItsOwn(request: String, written: [String], isRight: Bool) {
+        let things = [AskThing("emma", "Emma"), AskThing("go", "Go")]
+        let form = AskChangesForm(named: AskOrderDesk.NamedThings(things: things, single: things))
+        #expect(form.read(written, of: request) == (isRight ? .several(written) : .unclear))
     }
 
     // MARK: - One that isn't a card

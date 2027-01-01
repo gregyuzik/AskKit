@@ -1902,7 +1902,7 @@ model chose or the app's own lookup found, and never a word: "and" is in "Simon 
 words would do for 25 languages (house rule 7). There are three:
 
 - **The pick has a second action**, or the same one twice, in a field that it always had.
-- **The request names a thing that the order has no place for** (`AskOrderDesk.leavesOutAThing(_:for:in:)`): a second
+- **The request names a thing that the order has no place for** (`AskOrderDesk.NamedThings.leavesOneOut`): a second
   book, for an action that takes one, or a jacket beside an order about a book. An action that takes several things has
   them all on its card. One that takes a text may have any name in it, so there another kind of thing is no reason.
 - **Two readings differ** ([above](#two-readings-of-an-order)) and it would be for the reader to choose: each may have one

@@ -160,11 +160,22 @@ nonisolated enum AskPickWords {
     /// The instructions for writing out each change a request asks for
     /// (`AskChangesForm`).
     static let changesInstructions = """
-        A person asks an app to do something, maybe more than one thing. Write each thing they ask for as a request of its own, \
-        in their words and language. What they say once for all of them, such as a name or a time, goes with each. \
-        If they ask for one thing, write that one alone.
+        A person asks an app to do something, or tells it something to write down, maybe more than one thing at once. \
+        Write each one as a request of its own, in their words and language. What they say once for all of them, such as \
+        what to do, a name or a time, goes with each. If there is only one, write that one alone.
         """
-    static let changesGuide = "Each thing they ask for, in order, as a whole request"
+    /// Counted first, two are written as two: asked for the list alone, one that
+    /// shares a time came back whole more often.
+    static let changesCountGuide = "How many separate things they ask for or report, where the same for two of their things is two"
+    static let changesGuide = "Each thing they ask for or report, in order, as a whole request"
+    /// The instructions for writing out what one action comes to for each of a few
+    /// things.
+    static let changeOfEachInstructions = """
+        A person asks an app to do something to more than one of their things. Write what they ask for each of them as a request \
+        of its own about that one alone, in their words and language, with all they said that goes for it, such as what to do or \
+        for how long.
+        """
+    static func changeGuide(for title: String) -> String { "The request for \(title) alone" }
 
     /// What the thread was on, for "mute it" and "the other one too": the card
     /// it last offered, the titles its last answer was about, and what the app

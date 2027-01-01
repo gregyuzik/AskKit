@@ -361,30 +361,47 @@ nonisolated struct AskOrderDesk: Sendable {
         Set(things.map(\.title)).count == things.count && things.allSatisfy { AskMatching.isNamed($0.title, in: name) }
     }
 
-    /// Whether `request` names, by its title, a thing of the app's that an order
-    /// for one of `meant`, the actions `pick` is for, has no place for: a second
-    /// one where the action takes one, and one that isn't in what the pick wrote,
-    /// "The Dispossessed is back, and pack the jacket".
+    /// The app's things that a request names, as far as they tell whether it is for
+    /// more than one change.
+    struct NamedThings: Sendable {
+        /// Each by its title, and no title twice.
+        var things: [AskThing] = []
+        /// Those of which the order is for one alone: none where it takes several.
+        var single: [AskThing] = []
+        /// Those of `single` that the pick took the order to be about, where that is
+        /// more than one.
+        var both: [AskThing] = []
+        /// Whether the order has no place for one of them: for a second one where it
+        /// takes one, and for one that isn't in what the pick wrote, "The
+        /// Dispossessed is back, and pack the jacket".
+        var leavesOneOut = false
+    }
+
+    /// What `request` names, beside an order for one of `meant`, the actions
+    /// `pick` is for.
     ///
-    /// Not one of another kind than the action's where the action takes more than
-    /// its thing: "lend Dune to Emma" has Emma for a name.
-    nonisolated(nonsending) func leavesOutAThing(_ pick: AskPick, for meant: [AskAnyAction], in request: String) async -> Bool {
+    /// One of another kind than the action's isn't left out where the action takes
+    /// more than its thing: "lend Dune to Emma" has Emma for a name.
+    nonisolated(nonsending) func named(beside pick: AskPick, for meant: [AskAnyAction], in request: String) async -> NamedThings {
         var all: [String: [AskThing]] = [:]
         for need in actions.offerable.compactMap(\.subject) where all[need.thingKind] == nil {
             all[need.thingKind] = await need.things(for: AskThingWords("", in: request))
         }
         // A lookup can come back with more than is named, and a title can be a
         // part of another's: "Kind of Blue" for "leave Rumours and Blue out".
-        let named = Set(AskMatching.named(in: request, among: all.values.flatMap(\.self)).map(\.title))
-        guard !named.isEmpty else { return false }
-        let own = named.intersection(meant.compactMap(\.subject).flatMap { all[$0.thingKind] ?? [] }.map(\.title))
-        if own.count > 1, !meant.contains(where: { $0.subject?.takesSeveral == true }) { return true }
+        var titles: Set<String> = []
+        let things = AskMatching.named(in: request, among: all.values.flatMap(\.self)).filter { titles.insert($0.title).inserted }
+        let kinds = Set(meant.compactMap(\.subject).map(\.thingKind))
+        let own = Set(kinds.flatMap { all[$0] ?? [] }.map(\.title)), ofItsKind = things.filter { own.contains($0.title) }
+        let single = meant.contains { $0.subject?.takesSeveral == true } ? [] : ofItsKind
         let canHoldAName = meant.contains { action in
             action.needs.contains { need in
                 if case .text = need.kind { true } else { need.isThing && need.name != action.subject?.name }
             }
         }
-        return (canHoldAName ? own : named).contains { !AskMatching.isNamed($0, in: pick.thing) }
+        let isOut = (canHoldAName ? ofItsKind : things).contains { !AskMatching.isNamed($0.title, in: pick.thing) }
+        let both = pick.isFirstOfSeveral ? [] : AskMatching.named(in: pick.thing, among: single)
+        return NamedThings(things: things, single: single, both: both.count > 1 ? both : [], leavesOneOut: single.count > 1 || isOut)
     }
 
     /// The things the thread was last on, to choose from where the reader named

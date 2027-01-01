@@ -49,7 +49,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         // several was, with the others, and the pick says whether it is one by
         // itself.
         var isTold = question == nil && turn.notes.isOneOfSeveral
-        let pick: AskPick
+        var first: AskPick
         do {
             if question == nil, !isTold {
                 let kind = try await self.kind(of: prompt)
@@ -64,7 +64,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
                 // and what is a question only beside the last card.
                 picker.isOrder = kind == .wantsItDone
             }
-            pick = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
+            first = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
         } catch {
             // The turn's own stop, and never one from below, which is a
             // failure of the form's.
@@ -77,14 +77,24 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             report(AskPickReport.Outcome(failure: error))
             return nil
         }
-        let isAskedForSeveral = isTold ? try await mayAskForSeveral(pick, desk) : false
-        if isAskedForSeveral, let several = try await several(since: started) { return several }
+        var named = isTold ? try await named(beside: first, desk) : nil
+        if let things = named, mayAskForSeveral(first, things) {
+            named = nil
+            switch try await changes(naming: things) {
+            case .several(let changes):
+                report(.several(changes.count))
+                return .several(changes)
+            case .unclear: first.isFirstOfSeveral = true
+            case .one: break
+            }
+        }
+        let pick = first
         if isTold, pick.kind == .order(nil), let taken = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return taken.step }
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
            try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
         if case .order(let id?) = kind, actions.names.contains(id), !parts.isEmpty {
-            return try await readAgain(pick, for: id, prompt, desk, mayBeSeveral: isTold && !isAskedForSeveral, since: started)
+            return try await readAgain(pick, for: id, prompt, desk, unasked: named, since: started)
         }
         if case .order(let id?) = kind {
             let found = try await checked(id, for: prompt)
@@ -198,31 +208,34 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// it isn't one of several itself.
     private var readsSeveral: Bool { actions.readsSeveral && !turn.notes.isOneOfSeveral }
 
-    /// The changes the request asks for, each as a request of its own, or nil
-    /// where it asks for one, which is then read as if nobody had looked: a
-    /// writing out that fails, or that isn't what was said, is as good as none.
-    private nonisolated(nonsending) func several(since started: ContinuousClock.Instant) async throws -> AskOrderStep? {
-        let form = AskChangesForm(locale: setup.locale), request = turn.question
-        let changes = try await tried("the changes an order asks for couldn't be written out") {
+    /// The app's things that the request names beside `pick`, or nil where it can't
+    /// be for several changes, and nobody has to know.
+    private nonisolated(nonsending) func named(beside pick: AskPick, _ desk: AskOrderDesk) async throws -> AskOrderDesk.NamedThings? {
+        guard readsSeveral, case .order(let id) = pick.kind else { return nil }
+        let request = turn.question, meant = actions.offerable.filter { $0.name == id }
+        return try await inTime { await desk.named(beside: pick, for: meant, in: request) }
+    }
+
+    /// The changes the request asks for, each as a request of its own. Where they
+    /// couldn't be written out it is one order, and its card says that it is for
+    /// one.
+    private nonisolated(nonsending) func changes(naming named: AskOrderDesk.NamedThings) async throws -> AskChangesForm.Written {
+        let form = AskChangesForm(locale: setup.locale, named: named), request = turn.question
+        return try await tried("the changes an order asks for couldn't be written out") {
             try form.read(try await filler.fill(try form.form(), for: AskPrompt.fencedQuestion(request), deadline: turn.deadline), of: request)
-        }
-        guard let changes, !changes.isEmpty else { return nil }
-        report(.several(changes.count), after: setup.clock.now() - started)
-        return .several(changes)
+        } ?? .unclear
     }
 
     /// Whether the first reading is a reason to ask what the changes are: it has a
     /// second action, or the same one twice, or there is a thing in the request
-    /// that it has no place for (`AskOrderDesk.leavesOutAThing(_:for:in:)`). An
-    /// order for one change has none and waits for nothing. The other reason is
-    /// two readings that differ (`readAgain(_:for:_:_:mayBeSeveral:since:)`).
-    private nonisolated(nonsending) func mayAskForSeveral(_ pick: AskPick, _ desk: AskOrderDesk) async throws -> Bool {
-        guard readsSeveral else { return false }
-        guard case .order(let id) = pick.kind, !pick.isFirstOfSeveral else { return pick.isFirstOfSeveral }
-        let request = turn.question, meant = actions.offerable.filter { $0.name == id }
+    /// that it has no place for (`AskOrderDesk.NamedThings.leavesOneOut`). An order for one
+    /// change has none and waits for nothing. The other reason is two readings that
+    /// differ (`readAgain(_:for:_:_:unasked:since:)`).
+    private func mayAskForSeveral(_ pick: AskPick, _ named: AskOrderDesk.NamedThings) -> Bool {
         // An action that takes several things has them all on its one card.
-        if pick.isTwice, !meant.contains(where: { $0.subject?.takesSeveral == true }) { return true }
-        return try await inTime { await desk.leavesOutAThing(pick, for: meant, in: request) }
+        pick.isFirstOfSeveral || named.leavesOneOut || pick.isTwice && !actions.offerable.contains {
+            pick.kind == .order($0.name) && $0.subject?.takesSeveral == true
+        }
     }
 
     /// `step`, which is what the answer to `question` comes to, with the changes
@@ -257,10 +270,11 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// **A name nothing has is asked about too**, where the order can be for
     /// something else (`AskOrderDesk.few(besides:for:or:of:)`).
     ///
-    /// - Parameter mayBeSeveral: nobody has asked yet whether it is several
-    ///   changes. Two readings that differ can each have one of two.
+    /// - Parameter unasked: what the request names, where nobody has asked yet
+    ///   whether it is for several changes. Two readings that differ can each have one
+    ///   of two, unless both are about one thing.
     private nonisolated(nonsending) func readAgain(
-        _ pick: AskPick, for id: String, _ prompt: String, _ desk: AskOrderDesk, mayBeSeveral: Bool,
+        _ pick: AskPick, for id: String, _ prompt: String, _ desk: AskOrderDesk, unasked: AskOrderDesk.NamedThings?,
         since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep? {
         let again = try await promptAgain(pick, for: id, prompt, desk)
@@ -299,7 +313,11 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             if between?.kind == .order(names[0]) { return try await take(only, desk, since: started) }
             return try await choice(of: [only], ratherThan: refused, desk, since: started)
         case .unsure(let readings):
-            if mayBeSeveral, readsSeveral, second != nil, let several = try await several(since: started) { return several }
+            if let unasked, second != nil, !AskOrderDesk.areAboutOneThing(readings),
+               case .several(let changes) = try await changes(naming: unasked) {
+                report(.several(changes.count), after: setup.clock.now() - started)
+                return .several(changes)
+            }
             // A second reading that couldn't be made says the model is busy or
             // won't have the request: the first's is enough to ask about. And
             // two that are about one thing have the order half right: it is for
