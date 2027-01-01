@@ -188,3 +188,15 @@ nonisolated private struct AskThingRow: AskRow {
     var id: String { thing.id }
     var displayTitle: String { AskMatching.plainNumbers(thing.title) }
 }
+
+nonisolated extension String {
+    /// Every place that `next` finds in it, which has the first in what is left.
+    func ranges(_ next: (Range<Index>) -> Range<Index>?) -> [Range<Index>] {
+        var places: [Range<Index>] = [], start = startIndex
+        while start < endIndex, let place = next(start ..< endIndex), !place.isEmpty {
+            places.append(place)
+            start = index(after: place.lowerBound)
+        }
+        return places
+    }
+}

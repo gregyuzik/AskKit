@@ -358,16 +358,4 @@ nonisolated private extension String {
     var withoutDirections: String { String(String.UnicodeScalarView(unicodeScalars.filter { !$0.properties.isBidiControl })) }
 }
 
-nonisolated extension String {
-    /// Every place that `next` finds in it, which has the first in what is left.
-    func ranges(_ next: (Range<Index>) -> Range<Index>?) -> [Range<Index>] {
-        var places: [Range<Index>] = [], start = startIndex
-        while start < endIndex, let place = next(start ..< endIndex), !place.isEmpty {
-            places.append(place)
-            start = index(after: place.lowerBound)
-        }
-        return places
-    }
-}
-
 #endif
