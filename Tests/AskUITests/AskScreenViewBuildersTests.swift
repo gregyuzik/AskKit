@@ -260,6 +260,21 @@ struct AskScreenViewBuildersTests {
         _ = first.body
     }
 
+    @Test("What a screen is asked from, or nothing, survives every modifier")
+    func whatItIsAskedFromSurvivesEveryModifier() {
+        let store = makeStore(asker: ScriptedAsker())
+        #expect(AskScreen(store: store).configuration.askedFrom == nil)
+        let first = AskScreen(store: store)
+            .askedFrom("dune")
+            .mark { _ in EmptyView() }
+            .tiles { turn, rows in Text(verbatim: "\(turn.question): \(rows.count)") }
+            .evidenceDisclosure { _ in Text(verbatim: "rows") }
+            .answerFooter { _ in Text(verbatim: "callout") }
+        #expect(first.configuration.askedFrom == "dune")
+        #expect(first.askedFrom(nil).configuration.askedFrom == nil)
+        _ = first.body
+    }
+
     /// The first screen says the host's line where there is one, and the
     /// brand's sentence otherwise.
     @Test("The first screen says the host's sentence, or the brand's")

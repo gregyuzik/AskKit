@@ -15,6 +15,8 @@ struct AskSlotReports: ViewModifier {
     /// The button the face draws before its field: the one this screen's
     /// composer draws (`AskComposerAccessory.leading`).
     let accessory: AskComposerAccessory?
+    /// What the face's send asks from (`AskScreen.askedFrom(_:)`).
+    let askedFrom: String?
     let itemIsPushed: Bool
     /// Whether the conversation is a pane beside iPhone Duo's fold.
     let foldNarrowsConversation: Bool
@@ -100,11 +102,12 @@ struct AskSlotReports: ViewModifier {
     }
 
     /// What the face in a host's slot draws of this screen, handing it on the
-    /// way what its button does now: read on every pass of the screen, so a tap
+    /// way what its button does now and what its send asks from: read on every pass of the screen, so a tap
     /// on the face runs the closure the composer's own button would
     /// (`AskComposerFaceStyle`).
     private var faceLook: AskComposerFaceLook {
         slotFaceStyle?.holdAccessoryAction(accessory?.action)
+        slotFaceStyle?.askedFrom = askedFrom
         return AskComposerFaceLook(accent: accent, accessory: accessory)
     }
 

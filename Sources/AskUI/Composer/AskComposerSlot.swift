@@ -473,7 +473,7 @@ struct AskComposerFace<Domain: AskDomain>: View {
         Button {
             switch action {
             case .stop: store.stop(byReader: true)
-            case .send: store.ask(store.draft)
+            case .send: store.askDraft(from: style.askedFrom)
             case .focus: focusComposer()
             }
         } label: {
@@ -814,6 +814,10 @@ final class AskComposerFaceStyle {
     /// What the button does now, as the screen's newest pass built it. Not
     /// observed: what it holds changing redraws nothing.
     @ObservationIgnored private var accessoryAction: (() -> Void)?
+    /// What the screen is asked from, as its newest pass has it
+    /// (`AskScreen.askedFrom(_:)`): the face's send is that screen's. Not
+    /// observed either, since nothing draws it.
+    @ObservationIgnored var askedFrom: String?
 
     /// The screen's accent and accessory button, as it draws them now.
     func update(accent: Color, accessory: AskComposerAccessory?) {

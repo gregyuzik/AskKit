@@ -677,7 +677,8 @@ text, such as the line under an answer: AskKit's own gray holds 4.5:1 on white, 
 under it on a colored ground of yours. visionOS doesn't read it: the ground there is the system's glass, as light as
 the room behind it, where the quieter text is the system's primary one and smaller. `firstScreenSentence(_:)` puts a
 line of yours under the first screen's headline in place of your brand's sentence, for one that changes while the app
-runs, such as what happened since the reader was last here.
+runs, such as what happened since the reader was last here. `askedFrom(_:)` says which page of yours the screen stands
+over, for a sheet over a book: each question typed there goes with that scope, as one from `prefill(_:scope:send:)` does.
 
 An empty overview shows the nothing-to-ask screen only when your brand gives `nothingToAskCopy`, with a
 button only when you pass `nothingToAskAction:` (an `AskNothingToAskAction`: its label and what it

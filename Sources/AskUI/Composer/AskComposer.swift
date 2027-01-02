@@ -581,14 +581,17 @@ extension AskComposerCommand {
     }
 
     /// What the composer on `store`'s screen offers now, `isEnabled` being what
-    /// is round the screen, with `actions` holding what it does.
-    init<Domain: AskDomain>(store: AskConversationStore<Domain>, isEnabled: Bool, actions: AskComposerActions) {
+    /// is round the screen and `askedFrom` what the screen is asked from, with
+    /// `actions` holding what it does.
+    init<Domain: AskDomain>(
+        store: AskConversationStore<Domain>, askedFrom: String? = nil, isEnabled: Bool, actions: AskComposerActions
+    ) {
         self.init(
             isThinking: store.isThinking,
             draft: store.draft,
             hasPhoto: store.pendingPhoto != nil,
             isEnabled: isEnabled && !store.composerIsDisabled,
-            actions: actions.holding(send: { store.ask(store.draft) }, stop: { store.stop(byReader: true) })
+            actions: actions.holding(send: { store.askDraft(from: askedFrom) }, stop: { store.stop(byReader: true) })
         )
     }
 }

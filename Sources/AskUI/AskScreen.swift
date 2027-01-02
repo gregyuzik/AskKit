@@ -601,7 +601,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // What the menu bar's items act on (`AskCommands`), for the window this
         // screen is in, with Send and Stop for its question bar.
         .modifier(AskMenuValues(
-            store: store,
+            store: store, askedFrom: configuration.askedFrom,
             // The newest turn's: flags from the thread's shape, which this
             // body reads already, and closures that look the turn up as they
             // run (`AskNewestTurn`), so the value changes as a turn arrives or
@@ -693,7 +693,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             await store.refresh(warmingFor: screenID)
         }
         .modifier(AskSlotReports(
-            raise: raise, accent: accent, accessory: slotFaceAccessory, itemIsPushed: itemIsPushed,
+            raise: raise, accent: accent, accessory: slotFaceAccessory, askedFrom: configuration.askedFrom,
+            itemIsPushed: itemIsPushed,
             foldNarrowsConversation: foldArrangement.narrowsConversation, reduceMotion: reduceMotion
         ))
         // Where this begins the reader's visit, the tips hear of it
@@ -1602,7 +1603,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         AskComposerBar(
             store: store, raise: raise, restsInSlot: composerRestsInSlot,
             isFocused: $isComposerFocused, voiceOverTarget: $voiceOverTarget,
-            accent: accent, accessory: composerAccessory, onAttach: onAttach,
+            accent: accent, accessory: composerAccessory, askedFrom: configuration.askedFrom, onAttach: onAttach,
             margin: composerMargin, reduceMotion: reduceMotion
         )
     }

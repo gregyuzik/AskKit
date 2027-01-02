@@ -41,6 +41,9 @@ struct AskScreenConfiguration {
     /// The color of the screen's quieter text, or nil for AskKit's own gray
     /// (`AskScreen.quietTextColor(_:)`).
     var quietTextColor: Color?
+    /// What of the host's the screen is asked from, or nil for the app as a
+    /// whole (`AskScreen.askedFrom(_:)`).
+    var askedFrom: String?
     /// What the ready first screen says under its headline, or nil for the
     /// brand's sentence (`AskScreen.firstScreenSentence(_:)`).
     var firstScreenSentence: String?

@@ -2011,6 +2011,33 @@ import Testing
         #expect(asker.scopes.withLock { $0 } == [nil])
     }
 
+    /// A screen over a page asks from it (`AskScreen.askedFrom(_:)`): each
+    /// question typed there, and not the one a prefill gave a scope of its own,
+    /// until the field is emptied.
+    @Test func aTypedQuestionGoesInTheScreensScopeUnlessItHasItsOwn() async {
+        let asker = ScriptedAsker(.init(events: [.answer(.of("Answer."))]))
+        let store = makeStore(asker: asker)
+        for question in ["Who has this?", "And since when?"] {
+            store.draft = question
+            store.askDraft(from: "dune")
+            await settle(store)
+        }
+        store.prefill("What should I play?", scope: "records")
+        store.askDraft(from: "dune")
+        await settle(store)
+        store.prefill("What should I play?", scope: "records")
+        store.draft = ""
+        store.draft = "Who has this?"
+        store.askDraft(from: "dune")
+        await settle(store)
+        // Another screen on the store, which is asked from nowhere.
+        store.draft = "How many books do I have?"
+        store.askDraft(from: nil)
+        await settle(store)
+        #expect(asker.scopes.withLock { $0 } == ["dune", "dune", "records", "dune", nil])
+        #expect(store.turns.map(\.scope) == ["dune", "dune", "records", "dune", nil])
+    }
+
     @Test func aNewerPrefillReplacesTheScope() async {
         let asker = ScriptedAsker(.init(events: [.answer(.of("Answer."))]))
         let store = makeStore(asker: asker)
