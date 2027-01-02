@@ -278,6 +278,25 @@ extension AskScreen {
         screen.configuration.quietTextColor = color
         return screen
     }
+
+    /// Sets what the ready first screen says under its headline, in place of
+    /// the brand's sentence (`AskBrand.firstScreenSentence`).
+    ///
+    /// The brand is read once, as the store is made. This is for a line that
+    /// changes while the app runs, such as what happened since the reader was
+    /// last here, and a change to it redraws the screen. Keep it as short as the
+    /// brand's: it has the same room, and fades with it while the keyboard
+    /// leaves none. The modifiers that set the host's views keep it, so it can be
+    /// named before or after them.
+    ///
+    /// - Parameter sentence: The sentence, in the reader's language, or nil for
+    ///   the brand's.
+    /// - Returns: The same screen, saying `sentence` on its first screen.
+    public func firstScreenSentence(_ sentence: String?) -> Self {
+        var screen = self
+        screen.configuration.firstScreenSentence = sentence
+        return screen
+    }
 }
 
 #endif

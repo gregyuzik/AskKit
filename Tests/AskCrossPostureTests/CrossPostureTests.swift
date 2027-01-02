@@ -1205,6 +1205,7 @@ extension CrossPostureTests {
             .buildersDepend(on: isBuilding)
             .proseLinkLook(.prose)
             .quietTextColor(.indigo)
+            .firstScreenSentence(isBuilding ? "One row is new." : nil)
         // The prose's links in its own color, a host's choice it reads back
         // in its own switch, which ends in `@unknown default` since
         // `AskProseLinkLook` is open.

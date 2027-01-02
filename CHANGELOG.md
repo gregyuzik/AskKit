@@ -12,6 +12,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Added
+
+- **The first screen's sentence can change while the app runs** (`AskScreen.firstScreenSentence(_:)`): what happened
+  since the reader was last here, say, in place of the brand's sentence, which is read once as the store is made. A host
+  that sets none shows the brand's, as before.
+
 ## [0.13.0] - 2027-01-01
 
 A chat can offer everything an app can do, once the app lists it: from a list to choose from, from a request that is

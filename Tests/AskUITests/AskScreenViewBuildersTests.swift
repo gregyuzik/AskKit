@@ -243,6 +243,35 @@ struct AskScreenViewBuildersTests {
         _ = last.body
     }
 
+    /// **No sentence is the brand's**, as every first screen has said, and one a
+    /// host gives outlives every modifier, named before them or after.
+    @Test("A first screen's sentence, or none, survives every modifier")
+    func theFirstScreensSentenceSurvivesEveryModifier() {
+        let store = makeStore(asker: ScriptedAsker())
+        #expect(AskScreen(store: store).configuration.firstScreenSentence == nil)
+        let first = AskScreen(store: store)
+            .firstScreenSentence("Two books are due back.")
+            .mark { _ in EmptyView() }
+            .tiles { turn, rows in Text(verbatim: "\(turn.question): \(rows.count)") }
+            .evidenceDisclosure { _ in Text(verbatim: "rows") }
+            .answerFooter { _ in Text(verbatim: "callout") }
+        #expect(first.configuration.firstScreenSentence == "Two books are due back.")
+        #expect(first.firstScreenSentence(nil).configuration.firstScreenSentence == nil)
+        _ = first.body
+    }
+
+    /// The first screen says the host's line where there is one, and the
+    /// brand's sentence otherwise.
+    @Test("The first screen says the host's sentence, or the brand's")
+    func theFirstScreenSaysTheHostsSentence() {
+        let brand = makeStore(asker: ScriptedAsker()).brand
+        func screen(_ sentence: String?) -> AskFirstScreen<EmptyView> {
+            AskFirstScreen(phase: .ready, brand: brand, sentence: sentence, starters: [], onStarter: { _ in }, mark: { _ in EmptyView() })
+        }
+        #expect(screen("Two books are due back.").sentence == "Two books are due back.")
+        #expect(screen(nil).sentence == brand.firstScreenSentence)
+    }
+
     /// **The platform's look is today's screen**: a screen built without one
     /// draws its prose's links as AskKit always has. And a look a host sets
     /// outlives every modifier, named before them or after.

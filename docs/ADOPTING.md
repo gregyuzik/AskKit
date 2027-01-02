@@ -675,7 +675,9 @@ the default, or `.prose`, in the prose's own color and always underlined, for an
 prose's color or faint against a ground of your own. `quietTextColor(_:)` sets the color of the quieter
 text, such as the line under an answer: AskKit's own gray holds 4.5:1 on white, black and the system's grays, and can fall
 under it on a colored ground of yours. visionOS doesn't read it: the ground there is the system's glass, as light as
-the room behind it, where the quieter text is the system's primary one and smaller.
+the room behind it, where the quieter text is the system's primary one and smaller. `firstScreenSentence(_:)` puts a
+line of yours under the first screen's headline in place of your brand's sentence, for one that changes while the app
+runs, such as what happened since the reader was last here.
 
 An empty overview shows the nothing-to-ask screen only when your brand gives `nothingToAskCopy`, with a
 button only when you pass `nothingToAskAction:` (an `AskNothingToAskAction`: its label and what it
