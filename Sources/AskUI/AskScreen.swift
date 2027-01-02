@@ -992,6 +992,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         AskFirstScreen(
             phase: stage.phase,
             brand: store.brand,
+            sentence: configuration.firstScreenSentence,
             starters: store.availableStarters,
             answersWithoutModel: store.domain.answersWithoutModel,
             isMakingRoom: firstScreenIsMakingRoom,

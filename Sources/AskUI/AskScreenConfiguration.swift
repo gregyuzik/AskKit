@@ -5,7 +5,8 @@ import SwiftUI
 /// What `AskScreen` is handed besides its store and the host's four views:
 /// the accent and the spectrum, the nothing-to-ask button, what the photo
 /// button does, the accessory button, what the builders depend on, how the
-/// prose's links look, and the color of its quieter text.
+/// prose's links look, the color of its quieter text, and the first screen's
+/// sentence.
 ///
 /// **One value, so a modifier that replaces one view carries the rest over
 /// whole.** Each of `mark(_:)`, `tiles(_:)`, `evidenceDisclosure(_:)` and
@@ -40,6 +41,9 @@ struct AskScreenConfiguration {
     /// The color of the screen's quieter text, or nil for AskKit's own gray
     /// (`AskScreen.quietTextColor(_:)`).
     var quietTextColor: Color?
+    /// What the ready first screen says under its headline, or nil for the
+    /// brand's sentence (`AskScreen.firstScreenSentence(_:)`).
+    var firstScreenSentence: String?
 }
 
 #endif

@@ -35,6 +35,9 @@ nonisolated public struct AskNothingToAskAction: Sendable {
 struct AskFirstScreen<Mark: View>: View {
     private let phase: AskStage.Phase
     private let brand: AskBrand
+    /// What the ready screen says under its headline: the host's own line, or
+    /// the brand's sentence.
+    let sentence: String
     private let starters: [AskStarter]
     /// Whether the domain answers its starters without a model
     /// (`AskDomain.answersWithoutModel`), so the screen that can't serve
@@ -332,6 +335,9 @@ struct AskFirstScreen<Mark: View>: View {
     ///     nothing.
     ///   - brand: The host's words: the headline, the sentence, the scope and
     ///     caveat, the disclosure, and the nothing-to-ask copy.
+    ///   - sentence: What the ready screen says under its headline, in place
+    ///     of the brand's (`AskScreen.firstScreenSentence(_:)`). Nil, the
+    ///     default, for the brand's.
     ///   - starters: The questions to offer, of which the first
     ///     `AskLayout.starterBank` show.
     ///   - answersWithoutModel: Whether the screen that can't serve keeps the
@@ -357,6 +363,7 @@ struct AskFirstScreen<Mark: View>: View {
     init(
         phase: AskStage.Phase,
         brand: AskBrand,
+        sentence: String? = nil,
         starters: [AskStarter],
         answersWithoutModel: Bool = false,
         isMakingRoom: Bool = false,
@@ -369,6 +376,7 @@ struct AskFirstScreen<Mark: View>: View {
     ) {
         self.phase = phase
         self.brand = brand
+        self.sentence = sentence ?? brand.firstScreenSentence
         self.starters = starters
         self.answersWithoutModel = answersWithoutModel
         self.isMakingRoom = isMakingRoom
@@ -525,7 +533,7 @@ struct AskFirstScreen<Mark: View>: View {
             // (`trimsOverSlot`). The caveat stays: it is the line that says Ask
             // can be wrong.
             if !trimsOverSlot {
-                Text(brand.firstScreenSentence)
+                Text(sentence)
                     .font(.body)
                     .askDeemphasizedText()
             }
