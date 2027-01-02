@@ -705,6 +705,13 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         ask(question, origin: origin, scope: origin == .typed ? draftScope : nil)
     }
 
+    /// The composer's send, on a screen that is asked from `scope`
+    /// (`AskScreen.askedFrom(_:)`): the draft, in the scope a prefill left with
+    /// it, which is the newer and the nearer of the two, or else the screen's.
+    func askDraft(from scope: String?) {
+        ask(draft, origin: .typed, scope: draftScope ?? scope)
+    }
+
     private func ask(_ question: String, origin: AskOrigin, scope: String?) {
         let fromComposer = origin == .typed || origin == .prefilled
         let pending = fromComposer ? pendingPhoto : nil

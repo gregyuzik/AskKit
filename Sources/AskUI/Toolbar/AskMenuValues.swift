@@ -25,6 +25,8 @@ import SwiftUI
 /// body, which draws nothing, and not the screen's (`AskComposerBar`).
 struct AskMenuValues<Domain: AskDomain>: ViewModifier {
     let store: AskConversationStore<Domain>
+    /// What the question bar's Send asks from (`AskScreen.askedFrom(_:)`).
+    let askedFrom: String?
     let newestTurn: AskNewestTurnCommand
     let history: AskListCommand
     let actions: AskListCommand
@@ -45,7 +47,7 @@ struct AskMenuValues<Domain: AskDomain>: ViewModifier {
     }
 
     private var composer: AskComposerCommand {
-        AskComposerCommand(store: store, isEnabled: isEnabled, actions: composerActions)
+        AskComposerCommand(store: store, askedFrom: askedFrom, isEnabled: isEnabled, actions: composerActions)
     }
 }
 

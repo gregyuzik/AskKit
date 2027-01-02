@@ -297,6 +297,30 @@ extension AskScreen {
         screen.configuration.firstScreenSentence = sentence
         return screen
     }
+
+    /// Says what the reader has in front of them as they ask here: for a screen
+    /// over a page of the app's, such as a sheet over a book.
+    ///
+    /// Each question they type goes with `scope`, which
+    /// `AskDomain.scopeLine(for:)` puts into words for the model, so "who has
+    /// this?" has a "this". The turn keeps it, for Try Again and Edit & Resend.
+    /// A question with a scope of its own, one
+    /// `AskConversationStore.prefill(_:scope:send:)` left in the composer, goes
+    /// with that one until the reader empties the field. A starter, a follow-up
+    /// chip and Another pick are questions of their own and take none of it.
+    ///
+    /// It is this screen's and not the store's: another screen on the same
+    /// store, such as the app's Ask tab, asks as before. The modifiers that set
+    /// the host's views keep it, so it can be named before or after them.
+    ///
+    /// - Parameter scope: The app's own id for what is in front of the reader,
+    ///   never words from a link, or nil for nothing in particular.
+    /// - Returns: The same screen, asking from there.
+    public func askedFrom(_ scope: String?) -> Self {
+        var screen = self
+        screen.configuration.askedFrom = scope
+        return screen
+    }
 }
 
 #endif

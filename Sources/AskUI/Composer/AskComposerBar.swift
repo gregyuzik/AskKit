@@ -22,6 +22,8 @@ struct AskComposerBar<Domain: AskDomain>: View {
     @Binding var voiceOverTarget: AskVoiceOverTarget?
     let accent: Color
     let accessory: AskComposerAccessory?
+    /// What a question typed here is asked from (`AskScreen.askedFrom(_:)`).
+    let askedFrom: String?
     let onAttach: (() -> Void)?
     /// What the composer keeps between its capsule and the screen's edges
     /// (`AskScreen.composerMargin`).
@@ -80,7 +82,7 @@ struct AskComposerBar<Domain: AskDomain>: View {
             accent: accent,
             isThinking: store.isThinking,
             acceptsAttachments: store.domain.acceptsPhotoAttachments,
-            onSend: { store.ask(store.draft) },
+            onSend: { store.askDraft(from: askedFrom) },
             onStop: { store.stop(byReader: true) },
             onAttach: onAttach,
             accessory: accessory,

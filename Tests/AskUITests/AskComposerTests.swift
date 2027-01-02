@@ -206,7 +206,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
         await store.refresh()
         let actions = AskComposerActions()
         func command(isEnabled: Bool = true) -> AskComposerCommand {
-            AskComposerCommand(store: store, isEnabled: isEnabled, actions: actions)
+            AskComposerCommand(store: store, askedFrom: "dune", isEnabled: isEnabled, actions: actions)
         }
         #expect(!command().sends)
         store.draft = "What's the oldest?"
@@ -221,6 +221,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
         command().send()
         #expect(store.turns.map(\.question) == ["What's the oldest?"])
         #expect(command().stops && !command().sends)
+        #expect(store.turns.map(\.scope) == ["dune"], "asked from what its screen is over")
         command().stop()
         #expect(!store.isThinking)
         await settle(store)

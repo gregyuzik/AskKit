@@ -17,6 +17,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **The first screen's sentence can change while the app runs** (`AskScreen.firstScreenSentence(_:)`): what happened
   since the reader was last here, say, in place of the brand's sentence, which is read once as the store is made. A host
   that sets none shows the brand's, as before.
+- **A screen can say what it is asked from** (`AskScreen.askedFrom(_:)`): with Ask in a sheet over a page of the app's,
+  each question typed there goes with that page's scope, which `AskDomain.scopeLine(for:)` puts into words, so "who has
+  this?" has a "this". It is the screen's and not the store's, so the app's Ask tab asks as before. A scope that
+  `prefill(_:scope:send:)` left with the draft goes before it, and starters and chips take none.
 
 ## [0.13.0] - 2027-01-01
 

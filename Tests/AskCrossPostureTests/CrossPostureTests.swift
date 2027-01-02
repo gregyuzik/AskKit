@@ -1206,6 +1206,7 @@ extension CrossPostureTests {
             .proseLinkLook(.prose)
             .quietTextColor(.indigo)
             .firstScreenSentence("One row is new.")
+            .askedFrom("one")
         // The prose's links in its own color, a host's choice it reads back
         // in its own switch, which ends in `@unknown default` since
         // `AskProseLinkLook` is open.
