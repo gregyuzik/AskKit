@@ -114,7 +114,7 @@ In Xcode, choose File > Add Package Dependencies and enter `https://github.com/g
 
 ```swift
 platforms: [.iOS("27.3"), .macOS("27.3"), .visionOS("27.3")],
-dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.12.0")],
+dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.13.0")],
 // and in the target that shows the screen:
 dependencies: [
     .product(name: "AskCore", package: "AskKit"),
@@ -466,7 +466,7 @@ app's data in their own words.
 1. Before writing code, read README.md and docs/ADOPTING.md in that repository, and use
    only the API they and AskKit's doc comments name. Then study this app's data model: its
    types, where they are stored and how the app queries them.
-2. Add the Swift package https://github.com/gregyuzik/AskKit from "0.12.0" to the app
+2. Add the Swift package https://github.com/gregyuzik/AskKit from "0.13.0" to the app
    target, and link AskCore and AskUI. A file that uses both imports both. Set the
    deployment target to 27.3 or later on every platform.
 3. Choose the domain:
