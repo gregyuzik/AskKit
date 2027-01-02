@@ -12,9 +12,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-A chat can offer everything an app can do, once the app lists it. A card's change can be undone from the card, for
-as long as the chat is kept, a card can open a sheet of the app's own that says what came of it, and a tool can read
-the day and the hours a request names. A host that writes nothing new compiles unchanged, shows no Undo, and has its
+## [0.13.0] - 2027-01-01
+
+A chat can offer everything an app can do, once the app lists it: from a list to choose from, from a request that is
+the title of a card, with no model and in every language, and, where the app turns it on, from a request in the
+reader's own words. One request can ask for up to three changes. A card's change can be undone from the card, for as
+long as the chat is kept, a card can open a sheet of the app's own that says what came of it, and a tool can read the
+day and the hours a request names. An App Intent can run the same actions, and the app can undo them. The keyboard no
+longer covers the end of a chat. A host that writes nothing new compiles unchanged, shows no Undo, and has its
 hand-offs say that they were opened, as before.
 
 ### Added
@@ -2429,7 +2434,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/gregyuzik/AskKit/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/gregyuzik/AskKit/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/gregyuzik/AskKit/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/gregyuzik/AskKit/compare/v0.10.0...v0.10.1
